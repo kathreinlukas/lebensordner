@@ -257,8 +257,8 @@ const Notify = {
     });
     Store.all("vertrag").forEach(c => {
       const i = contractInfo(c); if (!i.deadline || i.anytime || c.cancelled) return;
-      [14, 3].forEach(d => { const w = addDays(i.deadline, -d); w.setHours(9,0,0,0);
-        list.push({ when: w, title: "Kündigungsfrist in "+d+" Tagen: "+c.name, body: "Kündigen bis "+fmt(i.deadline)+", sonst verlängert sich der Vertrag.", tab:"vertraege" }); });
+      [14, 3, 1].forEach(d => { const w = addDays(i.deadline, -d); w.setHours(9,0,0,0);
+        list.push({ when: w, title: (d===1?"Kündigungsfrist morgen: ":"Kündigungsfrist in "+d+" Tagen: ")+c.name, body: "Kündigen bis "+fmt(i.deadline)+", sonst verlängert sich der Vertrag.", tab:"vertraege" }); });
     });
     return list.filter(x => x.when && x.when.getTime() > now + 30000 && x.when.getTime() < horizon).sort((a,b)=>a.when-b.when).slice(0, 60);
   },
@@ -530,7 +530,7 @@ function vMehr(){
   out.push(h("div",{class:"card"},
     h("h2",null,"Erinnerungen"),
     h("label",{class:"toggle"}, nb, "Benachrichtigungen einschalten"),
-    h("p",{class:"sub"},"Du wirst erinnert vor Terminen (Vorlauf pro Termin einstellbar), wenn Aufgaben und Erinnerungen fällig sind (ohne Uhrzeit um 9 Uhr) und 14 und 3 Tage vor jeder Kündigungsfrist. Das funktioniert auch offline."),
+    h("p",{class:"sub"},"Du wirst erinnert vor Terminen (Vorlauf pro Termin einstellbar), wenn Aufgaben und Erinnerungen fällig sind (ohne Uhrzeit um 9 Uhr) und 14, 3 und 1 Tag vor jeder Kündigungsfrist. Das funktioniert auch offline."),
     isNative ? h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:async ()=>{ const ln=P("LocalNotifications"); if(!(await Notify.ensurePermission(true))) { toast("Bitte Benachrichtigungen in den Einstellungen erlauben."); return; } await ln.schedule({notifications:[{id:999, title:"Lebensordner", body:"So sehen deine Erinnerungen aus.", schedule:{at:new Date(Date.now()+5000)}, smallIcon:"ic_stat_icon"}]}); toast("Test-Benachrichtigung kommt in 5 Sekunden"); }}, "Test-Benachrichtigung")) : null));
   out.push(h("div",{class:"card"},
     h("h2",null,"App-Version"),
