@@ -47,21 +47,21 @@ jobs:
 
       - name: Signaturschlüssel bereitstellen
         env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "Secret KEYSTORE_B64 fehlt"; exit 1; fi
-            echo "Kein Schlüssel hinterlegt: Testbuild ohne Signatur"; echo "TESTBUILD=1" >> "$GITHUB_ENV"; exit 0
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "Secret KEYSTORE_PASSWORD fehlt"; exit 1; fi
+            echo "Kein Passwort hinterlegt: Testbuild ohne Signatur"; echo "TESTBUILD=1" >> "$GITHUB_ENV"; exit 0
           fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in android/release.jks.enc -out "$RUNNER_TEMP/release.jks" -pass env:KEYSTORE_PASSWORD
           echo "LEBENSORDNER_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: APK bauen
         working-directory: android
         env:
           LEBENSORDNER_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          LEBENSORDNER_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          LEBENSORDNER_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LEBENSORDNER_KEY_ALIAS: lebensordner
+          LEBENSORDNER_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           if [ "$TESTBUILD" = "1" ]; then

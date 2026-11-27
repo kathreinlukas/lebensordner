@@ -23,5 +23,5 @@ Die App zeigt das Update beim nächsten Start an.
 
 ## Benötigte Repository-Secrets
 
-`KEYSTORE_B64` (Keystore als Base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+Nur `KEYSTORE_PASSWORD`. Der Keystore liegt verschlüsselt (AES-256, PBKDF2) als `android/release.jks.enc` im Repository und wird im Build mit diesem Passwort entschlüsselt.
 Der Keystore darf nie verloren gehen: Ohne ihn lassen sich Updates nicht über die installierte App installieren.
