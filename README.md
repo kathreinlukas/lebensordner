@@ -17,7 +17,7 @@ Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, 
 
 1. Änderungen in `www/index.html` machen.
 2. Text für die Update-Meldung in `CHANGELOG-latest.md` schreiben.
-3. Tag setzen und pushen: `git tag v1.0.1 && git push origin v1.0.1`
+3. Auf GitHub unter Actions › „APK bauen und veröffentlichen“ › „Run workflow“ die neue Versionsnummer eintragen (z. B. `1.0.1`). Alternativ einen Tag `v1.0.1` pushen.
 
 Die App zeigt das Update beim nächsten Start an.
 
