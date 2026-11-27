@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lebensordner</title>
+<meta name="theme-color" content="#1f3b4d">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+html,body{margin:0}:root{padding-top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}[hidden]{display:none!important}
+/* Layout: one-column mobile app, sticky header, scrolling content, fixed bottom tab bar, bottom sheet for editing */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --sunk:#e7ecea; --fg:#18262e; --muted:#5d6d72; --line:#d5ddda;
+  --accent:#1f5f74; --accent-fg:#ffffff; --sun:#e0a12b;
+  --ok:#2f7d4f; --warn:#b7791f; --crit:#b4412f;
+  --ok-bg:#e3f1e8; --warn-bg:#fbf0dc; --crit-bg:#f8e3df; --acc-bg:#e0eef2;
+  --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --r:14px; --nav-h:64px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10181c; --surface:#18232a; --sunk:#202d34; --fg:#e6eeee; --muted:#9aabaf; --line:#2c3b42;
+  --accent:#6cb6cc; --accent-fg:#0d1a1f; --sun:#f0b84a;
+  --ok:#6fc28f; --warn:#e5b25a; --crit:#ec8a78;
+  --ok-bg:#1b3326; --warn-bg:#3a2d15; --crit-bg:#3d1f1a; --acc-bg:#16323b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10181c; --surface:#18232a; --sunk:#202d34; --fg:#e6eeee; --muted:#9aabaf; --line:#2c3b42;
+  --accent:#6cb6cc; --accent-fg:#0d1a1f; --sun:#f0b84a;
+  --ok:#6fc28f; --warn:#e5b25a; --crit:#ec8a78;
+  --ok-bg:#1b3326; --warn-bg:#3a2d15; --crit-bg:#3d1f1a; --acc-bg:#16323b; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:var(--safe-area-inset-top,env(safe-area-inset-top,0px));z-index:10;background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)));padding-right:max(16px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)))}
+header.top{position:sticky;top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));z-index:5;background:var(--bg)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px 10px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+h1{font-size:1.6rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.05rem;font-weight:700}
+.sub{color:var(--muted);font-size:.85rem}
+.sync{font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok)} .dot.warn{background:var(--warn)}
+main{padding-bottom:calc(var(--nav-h) + 90px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+main .wrap{display:flex;flex-direction:column;gap:18px;padding-block:4px 0}
+section{display:flex;flex-direction:column;gap:10px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+
+/* stat strip */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:2px;text-align:left}
+.stat b{font-family:var(--f-display);font-size:1.5rem;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:.8rem;color:var(--muted)}
+
+/* list rows */
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
+.row:first-child{border-top:0}
+.row:active{background:var(--sunk)}
+.row .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row .t{font-weight:600;overflow-wrap:break-word}
+.side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.row .m{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}
+.row.done .t{text-decoration:line-through;color:var(--muted)}
+.datebox{flex:none;width:46px;border-radius:10px;background:var(--acc-bg);color:var(--accent);display:flex;flex-direction:column;align-items:center;padding:5px 0;font-variant-numeric:tabular-nums}
+.datebox b{font-family:var(--f-display);font-size:1.15rem;line-height:1}
+.datebox i{font-style:normal;font-size:.65rem;text-transform:uppercase;letter-spacing:.06em}
+.datebox.crit{background:var(--crit-bg);color:var(--crit)} .datebox.warn{background:var(--warn-bg);color:var(--warn)} .datebox.ok{background:var(--ok-bg);color:var(--ok)}
+.pill{flex:none;font-size:.72rem;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.pill.crit{background:var(--crit-bg);color:var(--crit)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.acc{background:var(--acc-bg);color:var(--accent)}
+.check{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
+.check.on{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.check svg{width:14px;height:14px}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:18px;color:var(--muted);display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.empty b{color:var(--fg)}
+
+/* contract cards */
+.contract{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px;text-align:left;width:100%}
+.contract .hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.contract .nm{font-weight:600;font-size:1rem;overflow-wrap:anywhere}
+.contract .cost{font-family:var(--f-display);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.contract .meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.82rem;color:var(--muted)}
+.meter{height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent)}
+.meter.crit i{background:var(--crit)} .meter.warn i{background:var(--warn)}
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px;border-radius:var(--r);background:var(--acc-bg);color:var(--accent)}
+.total b{font-family:var(--f-display);font-size:1.35rem;font-variant-numeric:tabular-nums}
+
+/* chips, inputs */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.85rem}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.quick{display:flex;gap:8px}
+.quick input{flex:1;min-width:0}
+input[type=text],input[type=date],input[type=time],input[type=number],input[type=search],select,textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:90px;resize:vertical}
+.btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:600;background:var(--sunk);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--fg)}
+.btn.pri{background:var(--accent);color:var(--accent-fg)}
+.btn.ghost{background:none;border:1px solid var(--line)}
+.btn.danger{background:var(--crit-bg);color:var(--crit)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:.85rem}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+
+/* bottom nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));padding-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));padding-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px))}
+nav.tabs .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--nav-h)}
+nav.tabs button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.7rem;color:var(--muted)}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-current="page"]{color:var(--accent);font-weight:600}
+.fab{position:fixed;z-index:7;right:max(18px,calc(var(--safe-area-inset-right,env(safe-area-inset-right,0px)) + 18px));bottom:calc(var(--nav-h) + 16px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));width:58px;height:58px;border-radius:18px;border:0;background:var(--sun);color:#1b1404;box-shadow:0 6px 18px rgba(0,0,0,.18);display:grid;place-items:center}
+.fab svg{width:26px;height:26px}
+
+/* sheet */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(10,20,25,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92%;overflow-y:auto;border-radius:20px 20px 0 0;padding-block:8px calc(20px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));padding-left:max(16px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)));padding-right:max(16px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)));display:flex;flex-direction:column;gap:14px}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 0}
+.field{display:flex;flex-direction:column;gap:5px}
+.field > span{font-size:.8rem;font-weight:600;color:var(--muted)}
+.field small{color:var(--muted);font-size:.78rem}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.seg{display:flex;background:var(--sunk);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px 4px;font-size:.85rem}
+.seg button[aria-pressed="true"]{background:var(--surface);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.toggle{display:flex;align-items:center;gap:10px}
+.toggle input{width:20px;height:20px}
+.calc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font-size:.88rem;display:flex;flex-direction:column;gap:4px}
+.upd{border-color:var(--sun)}
+.toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 90px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.88rem;max-width:calc(100% - 32px)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
+.card p{margin:0}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.note-body{white-space:pre-wrap}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div><h1 id="hTitle">Heute</h1><div class="sub" id="hSub"></div></div>
+  <div class="sync" id="sync"><span class="dot"></span><span>Lokal</span></div>
+</div></header>
+<main><div class="wrap" id="view"></div></main>
+<button class="fab" id="fab" aria-label="Neu anlegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<nav class="tabs" aria-label="Bereiche"><div class="in" id="tabs"></div></nav>
+
+<script>
+(function(){
+"use strict";
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "html") el.innerHTML = v; // only used with static SVG strings
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const pad = n => String(n).padStart(2,"0");
+const iso = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse = s => { if(!s) return null; const [y,m,d] = s.split("-").map(Number); return new Date(y,m-1,d); };
+const today = () => { const d=new Date(); d.setHours(0,0,0,0); return d; };
+const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+function addMonths(d,n){ const day=d.getDate(); const x=new Date(d.getFullYear(), d.getMonth()+n, 1); const last=new Date(x.getFullYear(), x.getMonth()+1, 0).getDate(); x.setDate(Math.min(day,last)); return x; }
+const diffDays = (a,b) => Math.round((b - a)/86400000);
+const WD = ["So","Mo","Di","Mi","Do","Fr","Sa"], MO=["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+const fmt = d => d ? pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear() : "";
+const eur = n => (n||0).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+function rel(n){ if(n===0) return "heute"; if(n===1) return "morgen"; if(n===-1) return "gestern"; return n>0 ? "in "+n+" Tagen" : "vor "+(-n)+" Tagen"; }
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const lsSet = (k,v) => { try { localStorage.setItem(k,v); } catch(e){} };
+let toastT; function toast(msg){ document.querySelectorAll(".toast").forEach(t=>t.remove()); const t=h("div",{class:"toast",role:"status"},msg); document.body.append(t); clearTimeout(toastT); toastT=setTimeout(()=>t.remove(),3200); }
+const ICON = {
+  heute:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  termine:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  vertraege:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+  notizen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
+  mehr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>'
+};
+
+/* ---------- native bridge ---------- */
+const Cap = window.Capacitor;
+const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const P = name => (isNative && Cap.Plugins && Cap.Plugins[name]) || null;
+const UPDATE_REPO = "__UPDATE_REPO__"; // owner/name of the GitHub repository with the releases
+
+/* ---------- store: device storage (Android SharedPreferences, part of Android's Google Drive backup) ---------- */
+const DATA_KEY = "lebensordner.items.v1";
+const Store = {
+  items: new Map(), mode: isNative ? "device" : "local",
+  async load(){
+    let raw = null;
+    const pref = P("Preferences");
+    try { raw = pref ? (await pref.get({ key: DATA_KEY })).value : lsGet(DATA_KEY); } catch(e){}
+    if (!raw && pref) raw = lsGet(DATA_KEY);
+    try { (JSON.parse(raw || "[]")).forEach(i => this.items.set(i.id, i)); } catch(e){ toast("Gespeicherte Daten konnten nicht gelesen werden."); }
+  },
+  all(kind){ const a=[...this.items.values()]; return kind ? a.filter(i=>i.kind===kind) : a; },
+  _t: null,
+  persist(){
+    clearTimeout(this._t);
+    this._t = setTimeout(async () => {
+      const raw = JSON.stringify([...this.items.values()]);
+      const pref = P("Preferences");
+      try { if (pref) await pref.set({ key: DATA_KEY, value: raw }); else lsSet(DATA_KEY, raw); }
+      catch(e){ toast("Speichern fehlgeschlagen. Ist der Speicher voll?"); }
+      Notify.schedule();
+    }, 150);
+  },
+  async put(item, keepTime){
+    if (!keepTime) item.updated = Date.now();
+    if(!item.created) item.created = item.updated || Date.now();
+    this.items.set(item.id, JSON.parse(JSON.stringify(item))); render(); this.persist();
+  },
+  async remove(id){ this.items.delete(id); render(); this.persist(); }
+};
+function setSync(){
+  const el = $("#sync"); el.textContent = "";
+  el.append(h("span",{class:"dot "+(isNative?"on":"")}), h("span",null, isNative ? "Auf dem Handy" : "Im Browser"));
+}
+
+/* ---------- notifications ---------- */
+const Notify = {
+  enabled: lsGet("lebensordner.notify") !== "off",
+  async ensurePermission(ask){
+    const ln = P("LocalNotifications"); if (!ln) return false;
+    try {
+      let st = await ln.checkPermissions();
+      if (st.display !== "granted" && ask) st = await ln.requestPermissions();
+      return st.display === "granted";
+    } catch(e){ return false; }
+  },
+  upcoming(){
+    const now = Date.now(), horizon = now + 120*86400000, list = [];
+    const at = (date, time) => { const d = parse(date); if(!d) return null; const [hh,mm] = (time||"09:00").split(":").map(Number); d.setHours(hh, mm, 0, 0); return d; };
+    Store.all("termin").forEach(t => {
+      const lead = t.remind === undefined ? 60 : Number(t.remind);
+      if (lead < 0) return;
+      const start = at(t.date, t.time || "08:00"); if(!start) return;
+      const when = new Date(start.getTime() - lead*60000);
+      list.push({ when, title: t.title || "Termin", body: (t.time ? "Um "+t.time+" Uhr" : "Heute, ganztägig") + (t.location ? " · "+t.location : "") + (lead>=1440 ? " (morgen)" : ""), tab:"termine" });
+    });
+    Store.all("notiz").forEach(n => {
+      if (n.done || !n.due || !(n.type==="aufgabe"||n.type==="erinnerung")) return;
+      list.push({ when: at(n.due, n.dueTime), title: (n.type==="aufgabe"?"Aufgabe: ":"Erinnerung: ") + (n.title||""), body: n.body ? n.body.split("\n")[0].slice(0,120) : "Jetzt fällig", tab:"notizen" });
+    });
+    Store.all("vertrag").forEach(c => {
+      const i = contractInfo(c); if (!i.deadline || i.anytime || c.cancelled) return;
+      [14, 3].forEach(d => { const w = addDays(i.deadline, -d); w.setHours(9,0,0,0);
+        list.push({ when: w, title: "Kündigungsfrist in "+d+" Tagen: "+c.name, body: "Kündigen bis "+fmt(i.deadline)+", sonst verlängert sich der Vertrag.", tab:"vertraege" }); });
+    });
+    return list.filter(x => x.when && x.when.getTime() > now + 30000 && x.when.getTime() < horizon).sort((a,b)=>a.when-b.when).slice(0, 60);
+  },
+  _busy: false,
+  async schedule(){
+    const ln = P("LocalNotifications"); if (!ln || this._busy) return;
+    this._busy = true;
+    try {
+      const pending = await ln.getPending();
+      if (pending.notifications && pending.notifications.length) await ln.cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
+      if (!this.enabled || !(await this.ensurePermission(false))) return;
+      const items = this.upcoming().map((x, k) => ({ id: 1000 + k, title: x.title, body: x.body, schedule: { at: x.when, allowWhileIdle: true }, extra: { tab: x.tab }, smallIcon: "ic_stat_icon" }));
+      if (items.length) await ln.schedule({ notifications: items });
+    } catch(e){ console.error(e); }
+    finally { this._busy = false; }
+  }
+};
+
+/* ---------- updates via GitHub releases ---------- */
+const Update = {
+  current: null, latest: null, url: null, checked: false, error: null,
+  newer(a, b){ const pa=String(a).replace(/^v/,"").split(".").map(Number), pb=String(b).replace(/^v/,"").split(".").map(Number); for (let i=0;i<3;i++){ const x=pa[i]||0, y=pb[i]||0; if (x!==y) return x>y; } return false; },
+  async check(manual){
+    this.error = null;
+    try {
+      const app = P("App"); this.current = app ? (await app.getInfo()).version : "web";
+      if (UPDATE_REPO.startsWith("__")) { this.error = "Keine Update-Quelle eingetragen."; return; }
+      const r = await fetch("https://api.github.com/repos/"+UPDATE_REPO+"/releases/latest", { headers: { Accept:"application/vnd.github+json" }, cache:"no-store" });
+      if (!r.ok) throw new Error("GitHub antwortet mit "+r.status);
+      const rel = await r.json();
+      const apk = (rel.assets||[]).find(a => /\.apk$/i.test(a.name));
+      this.latest = rel.tag_name; this.url = apk ? apk.browser_download_url : rel.html_url; this.notes = rel.body || "";
+      this.checked = true; lsSet("lebensordner.updateChecked", String(Date.now()));
+      if (manual && !this.available()) toast("Du hast die neueste Version ("+this.current+").");
+    } catch(e){ this.error = "Update-Prüfung fehlgeschlagen. Bist du online?"; if (manual) toast(this.error); }
+    render();
+  },
+  available(){ return !!(this.latest && this.current && this.current !== "web" && this.newer(this.latest, this.current)); },
+  async install(){
+    if (!this.url) return;
+    const br = P("Browser");
+    try { if (br) await br.open({ url: this.url }); else window.open(this.url, "_blank"); } catch(e){ window.open(this.url, "_blank"); }
+    toast("Download startet. Danach die Datei antippen und „Installieren“ wählen. Deine Daten bleiben erhalten.");
+  },
+  banner(){
+    if (!this.available()) return null;
+    return h("div",{class:"card upd"}, h("p",null, h("b",null,"Neue Version "+this.latest.replace(/^v/,"")+" verfügbar"), h("span",{class:"sub"}," (installiert: "+this.current+")")),
+      this.notes ? h("p",{class:"sub note-body"}, this.notes.slice(0,400)) : null,
+      h("div",{class:"btns"}, h("button",{class:"btn pri sm", onclick:()=>this.install()}, "Update herunterladen")));
+  }
+};
+
+/* ---------- domain logic ---------- */
+const INTERVAL = { monatlich:{l:"monatlich",div:1,short:"/Monat"}, quartal:{l:"vierteljährlich",div:3,short:"/Quartal"}, halbjahr:{l:"halbjährlich",div:6,short:"/Halbjahr"}, jaehrlich:{l:"jährlich",div:12,short:"/Jahr"}, einmalig:{l:"einmalig",div:0,short:" einmalig"} };
+const monthly = c => { const iv = INTERVAL[c.interval]||INTERVAL.monatlich; return iv.div ? (Number(c.cost)||0)/iv.div : 0; };
+function minusNotice(d, c){ const n = Number(c.notice)||0; return c.noticeUnit === "wochen" ? addDays(d, -7*n) : c.noticeUnit === "tage" ? addDays(d,-n) : addMonths(d, -n); }
+function plusNotice(d, c){ const n = Number(c.notice)||0; return c.noticeUnit === "wochen" ? addDays(d, 7*n) : c.noticeUnit === "tage" ? addDays(d,n) : addMonths(d, n); }
+function contractInfo(c){
+  const t = today();
+  if (c.cancelled) { const e = parse(c.cancelledTo); return { cancelled:true, end:e }; }
+  const start = parse(c.start), M = Number(c.minTerm)||0, R = c.renewal === "" || c.renewal == null ? 12 : Number(c.renewal);
+  if (!start) return {};
+  const anytime = () => ({ anytime:true, deadline:t, end: addDays(plusNotice(t,c), 0) });
+  if (!M) return anytime();
+  let k = 0, end = addDays(addMonths(start, M), -1);
+  while (minusNotice(end, c) < t) {
+    if (!R) return anytime();
+    k++; end = addDays(addMonths(start, M + k*R), -1);
+    if (k > 600) break;
+  }
+  const deadline = minusNotice(end, c);
+  const periodStart = k === 0 ? start : addMonths(start, M + (k-1)*R);
+  return { end, deadline, days: diffDays(t, deadline), periodStart };
+}
+const urgency = days => days == null ? "" : days <= 30 ? "crit" : days <= 60 ? "warn" : "ok";
+function gcalLink({title, date, time, endTime, details, location, allDay}){
+  const d = parse(date); if (!d) return null;
+  let dates;
+  if (allDay || !time) { dates = iso(d).replace(/-/g,"") + "/" + iso(addDays(d,1)).replace(/-/g,""); }
+  else {
+    const [hh,mm] = time.split(":").map(Number); const s = new Date(d); s.setHours(hh,mm);
+    let e; if (endTime){ const [eh,em]=endTime.split(":").map(Number); e=new Date(d); e.setHours(eh,em); if(e<=s) e=new Date(s.getTime()+3600000); } else e = new Date(s.getTime()+3600000);
+    const f = x => iso(x).replace(/-/g,"") + "T" + pad(x.getHours()) + pad(x.getMinutes()) + "00";
+    dates = f(s) + "/" + f(e);
+  }
+  const p = new URLSearchParams({ action:"TEMPLATE", text:title||"", dates, details:details||"", location:location||"", ctz:"Europe/Berlin" });
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+function contractCalLink(c, info){
+  if (!info.deadline || info.anytime) return null;
+  const remind = addDays(info.deadline, -14);
+  const when = remind < today() ? today() : remind;
+  return gcalLink({ title: "Kündigen bis "+fmt(info.deadline)+": "+c.name, date: iso(when), allDay:true,
+    details: "Vertrag: "+c.name+(c.provider?" ("+c.provider+")":"")+"\nKündigungsfrist endet am "+fmt(info.deadline)+"\nLaufzeit endet am "+fmt(info.end)+(c.number?"\nVertragsnummer: "+c.number:"")+"\n\nAus dem Lebensordner." });
+}
+
+/* ---------- navigation ---------- */
+const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["mehr","Mehr"]];
+let tab = (location.hash||"").slice(1); if (!TABS.some(t=>t[0]===tab)) tab = "heute";
+let noteFilter = "alle", noteQuery = "", showPast = false;
+function go(t){ tab = t; try { history.replaceState(null,"","#"+t); } catch(e){ location.hash = t; } render(); window.scrollTo(0,0); }
+window.addEventListener("hashchange", () => { const t=location.hash.slice(1); if (TABS.some(x=>x[0]===t) && t!==tab){ tab=t; render(); } });
+function renderTabs(){
+  const box = $("#tabs"); box.textContent = "";
+  TABS.forEach(([k,l]) => box.append(h("button",{ "aria-current": tab===k ? "page" : null, onclick:()=>go(k) }, h("span",{html:ICON[k]}), l)));
+}
+
+/* ---------- row builders ---------- */
+function dateBox(d, cls){ return h("div",{class:"datebox "+(cls||"")}, h("b",null,d.getDate()), h("i",null,MO[d.getMonth()])); }
+function terminRow(t){
+  const d = parse(t.date);
+  const meta = [WD[d.getDay()]+", "+fmt(d), t.time ? t.time+(t.endTime?"–"+t.endTime:"")+" Uhr" : "ganztägig", t.location].filter(Boolean).join(" · ");
+  return h("button",{class:"row", onclick:()=>openForm("termin", t)}, dateBox(d), h("div",{class:"main"}, h("span",{class:"t"}, t.title||"Termin"), h("span",{class:"m"}, meta)), h("span",{class:"pill"}, rel(diffDays(today(), d))));
+}
+function noteRow(n){
+  const isTask = n.type === "aufgabe" || n.type === "erinnerung";
+  const due = parse(n.due);
+  const dd = due ? diffDays(today(), due) : null;
+  const kids = [];
+  if (isTask) kids.push(h("button",{class:"check"+(n.done?" on":""), "aria-label": n.done?"Als offen markieren":"Erledigt", html: n.done?ICON.check:"", onclick:e=>{ e.stopPropagation(); Store.put(Object.assign({}, n, {done:!n.done})); }}));
+  const meta = [TYPE_LABEL[n.type], due ? (fmt(due)+(n.dueTime?" "+n.dueTime:"")) : null, n.body && !isTask ? n.body.split("\n")[0].slice(0,80) : null].filter(Boolean).join(" · ");
+  kids.push(h("div",{class:"main"}, h("span",{class:"t"}, n.title||"(ohne Titel)"), meta ? h("span",{class:"m"}, meta) : null));
+  const side = h("div",{class:"side"});
+  if (isTask && due && !n.done) side.append(h("span",{class:"pill "+(dd<0?"crit":dd<=1?"warn":"")}, dd<0?"überfällig":rel(dd)));
+  if (n.example) side.append(h("span",{class:"pill acc"},"Beispiel"));
+  if (side.childNodes.length) kids.push(side);
+  return h("div",{class:"row"+(n.done?" done":""), role:"button", tabindex:"0", onclick:()=>openForm("notiz", n), onkeydown:e=>{ if(e.key==="Enter") openForm("notiz",n); }}, kids);
+}
+const TYPE_LABEL = { idee:"Idee", gedanke:"Gedanke", aufgabe:"Aufgabe", erinnerung:"Erinnerung" };
+
+/* ---------- views ---------- */
+function vHeute(){
+  const t = today(), wk = addDays(t, 7);
+  const termine = Store.all("termin").filter(x=>{ const d=parse(x.date); return d && d>=t; }).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+  const notes = Store.all("notiz");
+  const tasks = notes.filter(n=>(n.type==="aufgabe"||n.type==="erinnerung") && !n.done);
+  const dueTasks = tasks.filter(n=>n.due && parse(n.due) <= addDays(t,7)).sort((a,b)=>(a.due+(a.dueTime||"")).localeCompare(b.due+(b.dueTime||"")));
+  const contracts = Store.all("vertrag").map(c=>({c, i:contractInfo(c)}));
+  const soon = contracts.filter(x=>x.i.deadline && !x.i.anytime && x.i.days <= 60).sort((a,b)=>a.i.days-b.i.days);
+  const fix = contracts.filter(x=>!x.c.cancelled).reduce((s,x)=>s+monthly(x.c),0);
+
+  const out = [];
+  const ub = Update.banner(); if (ub) out.push(ub);
+  out.push(h("div",{class:"stats"},
+    h("button",{class:"stat", onclick:()=>go("termine")}, h("b",null, termine.filter(x=>parse(x.date)<wk).length), h("span",null,"Termine in 7 Tagen")),
+    h("button",{class:"stat", onclick:()=>go("vertraege")}, h("b",null, soon.length), h("span",null,"Kündigungsfristen in 60 Tagen")),
+    h("button",{class:"stat", onclick:()=>{ noteFilter="aufgaben"; go("notizen"); }}, h("b",null, tasks.length), h("span",null,"offene Aufgaben")),
+    h("button",{class:"stat", onclick:()=>go("vertraege")}, h("b",null, eur(fix)), h("span",null,"Fixkosten pro Monat"))
+  ));
+
+  if (!Store.items.size) out.push(welcome());
+
+  if (soon.length) out.push(h("section",null, h("div",{class:"sec-h"}, h("h2",null,"Fristen")),
+    h("div",{class:"list"}, soon.map(({c,i}) => h("button",{class:"row", onclick:()=>openForm("vertrag", c)}, dateBox(i.deadline, urgency(i.days)),
+      h("div",{class:"main"}, h("span",{class:"t"}, c.name), h("span",{class:"m"}, "Kündigen bis "+fmt(i.deadline)+" · sonst Verlängerung")),
+      h("span",{class:"pill "+urgency(i.days)}, rel(i.days)))))));
+
+  if (dueTasks.length) out.push(h("section",null, h("div",{class:"sec-h"}, h("h2",null,"Fällig"), h("span",{class:"sub"},"bis "+fmt(addDays(t,7)))), h("div",{class:"list"}, dueTasks.map(noteRow))));
+
+  const next = termine.slice(0,5);
+  out.push(h("section",null, h("div",{class:"sec-h"}, h("h2",null,"Nächste Termine")),
+    next.length ? h("div",{class:"list"}, next.map(terminRow)) : h("div",{class:"empty"}, "Keine anstehenden Termine.")));
+
+  const lb = Number(lsGet("lebensordner.lastBackup")||0);
+  if (Store.items.size && (!lb || Date.now()-lb > 30*86400000)) out.push(h("div",{class:"card"},
+    h("p",null, h("b",null, lb ? "Letzte Sicherungsdatei vor "+Math.floor((Date.now()-lb)/86400000)+" Tagen." : "Noch keine Sicherungsdatei in Drive."), h("span",{class:"sub"}," Die automatische Android-Sicherung läuft zusätzlich.")),
+    h("div",{class:"btns"}, h("button",{class:"btn pri sm", onclick:()=>go("mehr")}, "Jetzt sichern"))));
+  return out;
+}
+function welcome(){
+  return h("div",{class:"empty"},
+    h("b",null,"Willkommen in deinem Lebensordner."),
+    h("span",null,"Lege mit dem gelben Plus deinen ersten Termin, Vertrag oder Gedanken an. Oder sieh dir zuerst ein paar Beispiele an, die du danach unter „Mehr“ wieder entfernst."),
+    h("button",{class:"btn pri sm", onclick:loadExamples}, "Beispiele anzeigen"));
+}
+function vTermine(){
+  const t = today();
+  let list = Store.all("termin").filter(x=>x.date).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+  const past = list.filter(x=>parse(x.date)<t).reverse(); list = list.filter(x=>parse(x.date)>=t);
+  const out = [];
+  if (!list.length) out.push(h("div",{class:"empty"}, h("b",null,"Keine anstehenden Termine."), "Tippe auf das Plus, um einen Termin einzutragen. Mit „In Google Kalender“ bekommst du die Erinnerung auch als Handy-Benachrichtigung."));
+  const groups = {};
+  list.forEach(x=>{ const d=parse(x.date); const k=d.getFullYear()+"-"+d.getMonth(); (groups[k]=groups[k]||{d, items:[]}).items.push(x); });
+  Object.values(groups).forEach(g => out.push(h("section",null, h("span",{class:"label"}, g.d.toLocaleDateString("de-DE",{month:"long",year:"numeric"})), h("div",{class:"list"}, g.items.map(terminRow)))));
+  if (past.length) {
+    out.push(h("button",{class:"btn ghost sm", onclick:()=>{ showPast=!showPast; render(); }}, showPast ? "Vergangene ausblenden" : "Vergangene zeigen ("+past.length+")"));
+    if (showPast) out.push(h("div",{class:"list"}, past.map(terminRow)));
+  }
+  return out;
+}
+function vVertraege(){
+  const cs = Store.all("vertrag").map(c=>({c,i:contractInfo(c)})).sort((a,b)=>{
+    if (a.c.cancelled !== b.c.cancelled) return a.c.cancelled ? 1 : -1;
+    const da = a.i.anytime ? 9999 : a.i.days ?? 9998, db = b.i.anytime ? 9999 : b.i.days ?? 9998; return da-db; });
+  const active = cs.filter(x=>!x.c.cancelled);
+  const fix = active.reduce((s,x)=>s+monthly(x.c),0);
+  const out = [h("div",{class:"total"}, h("span",null, active.length+" aktive Verträge"), h("span",null, h("b",null, eur(fix)), " /Monat · "+eur(fix*12)+" /Jahr"))];
+  if (!cs.length) out.push(h("div",{class:"empty"}, h("b",null,"Noch keine Verträge."), "Trage Handy, Strom, Versicherungen, Streaming oder Fitnessstudio ein. Aus Beginn, Mindestlaufzeit und Kündigungsfrist rechnet die App aus, bis wann du kündigen musst."));
+  cs.forEach(({c,i}) => {
+    const iv = INTERVAL[c.interval]||INTERVAL.monatlich;
+    let status, cls="";
+    if (c.cancelled) { status = i.end ? "Gekündigt zum "+fmt(i.end) : "Gekündigt"; cls="acc"; }
+    else if (i.anytime) { status = "Jederzeit kündbar"; cls="ok"; }
+    else if (i.deadline) { status = "Kündigen bis "+fmt(i.deadline); cls=urgency(i.days); }
+    else status = "Daten unvollständig";
+    let meter = null;
+    if (i.deadline && !i.anytime && i.periodStart) {
+      const total = Math.max(1, diffDays(i.periodStart, i.deadline)), done = Math.min(total, Math.max(0, diffDays(i.periodStart, today())));
+      meter = h("div",{class:"meter "+cls, title:"Zeit bis zur Kündigungsfrist"}, h("i",{style:"width:"+Math.round(done/total*100)+"%"}));
+    }
+    out.push(h("button",{class:"contract", onclick:()=>openForm("vertrag", c)},
+      h("div",{class:"hd"}, h("div",null, h("div",{class:"nm"}, c.name||"Vertrag"), h("div",{class:"sub"}, [c.provider, c.category].filter(Boolean).join(" · "))),
+        h("div",{class:"cost"}, eur(Number(c.cost)||0), h("span",{class:"sub"}, iv.short))),
+      h("div",{class:"meta"}, h("span",{class:"pill "+cls}, status), i.days!=null && !c.cancelled && !i.anytime ? h("span",null, rel(i.days)) : null, i.end && !c.cancelled ? h("span",null, (i.anytime?"Ende frühestens ":"Laufzeit bis ")+fmt(i.end)) : null, c.example ? h("span",{class:"pill acc"},"Beispiel") : null),
+      meter));
+  });
+  return out;
+}
+function vNotizen(){
+  const out = [];
+  const qType = { alle:"idee", ideen:"idee", gedanken:"gedanke", aufgaben:"aufgabe", erinnerungen:"erinnerung" }[noteFilter];
+  const inp = h("input",{type:"text", id:"quickNote", placeholder:"Schnell notieren…", enterkeyhint:"done", "aria-label":"Schnell notieren"});
+  const add = () => { const v = inp.value.trim(); if(!v) return; Store.put({id:uid(), kind:"notiz", type:qType, title:v}); inp.value=""; toast(TYPE_LABEL[qType]+" gespeichert"); setTimeout(()=>{ const q=$("#quickNote"); q && q.focus(); },0); };
+  inp.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); add(); } });
+  out.push(h("div",{class:"quick"}, inp, h("button",{class:"btn pri", onclick:add}, "+ "+TYPE_LABEL[qType])));
+  const F = [["alle","Alle"],["ideen","Ideen"],["gedanken","Gedanken"],["aufgaben","Aufgaben"],["erinnerungen","Erinnerungen"]];
+  out.push(h("div",{class:"chips"}, F.map(([k,l])=>h("button",{class:"chip", "aria-pressed": String(noteFilter===k), onclick:()=>{ noteFilter=k; render(); }}, l))));
+  const s = h("input",{type:"search", id:"noteSearch", placeholder:"Suchen", value:noteQuery, "aria-label":"Notizen durchsuchen"});
+  s.addEventListener("input", ()=>{ noteQuery = s.value; renderNoteList(); });
+  out.push(s);
+  out.push(h("div",{id:"noteList", style:"display:flex;flex-direction:column;gap:18px"}));
+  setTimeout(renderNoteList,0);
+  return out;
+}
+function renderNoteList(){
+  const box = $("#noteList"); if(!box) return; box.textContent="";
+  const map = { ideen:"idee", gedanken:"gedanke", aufgaben:"aufgabe", erinnerungen:"erinnerung" };
+  const q = noteQuery.trim().toLowerCase();
+  let ns = Store.all("notiz").filter(n => noteFilter==="alle" || n.type===map[noteFilter]).filter(n => !q || ((n.title||"")+" "+(n.body||"")+" "+(n.tags||"")).toLowerCase().includes(q));
+  const open = ns.filter(n=>!n.done).sort((a,b)=>{ const ad=a.due||"9999", bd=b.due||"9999"; return ad===bd ? (b.created||0)-(a.created||0) : ad.localeCompare(bd); });
+  const done = ns.filter(n=>n.done).sort((a,b)=>(b.updated||0)-(a.updated||0));
+  if (!ns.length) { box.append(h("div",{class:"empty"}, q ? "Nichts gefunden." : h("span",null, h("b",null,"Hier landen deine Ideen, Gedanken und Aufgaben. "), "Tippe oben etwas ein und drücke Enter. Aufgaben und Erinnerungen bekommen im Detail ein Datum und eine Uhrzeit."))); return; }
+  if (open.length) box.append(h("div",{class:"list"}, open.map(noteRow)));
+  if (done.length) box.append(h("section",null, h("span",{class:"label"},"Erledigt"), h("div",{class:"list"}, done.slice(0,30).map(noteRow))));
+}
+function vMehr(){
+  const lb = Number(lsGet("lebensordner.lastBackup")||0);
+  const out = [];
+  const ub = Update.banner(); if (ub) out.push(ub);
+  out.push(h("div",{class:"card"},
+    h("h2",null,"Automatische Sicherung"),
+    h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück."),
+    h("p",{class:"sub"},"Einmal prüfen: Einstellungen › Google › Sicherung › „Sicherung durch Google One“ muss eingeschaltet sein.")));
+  out.push(h("div",{class:"card"},
+    h("h2",null,"Sicherungsdatei in Drive ablegen"),
+    h("p",{class:"sub"}, lb ? "Letzte Sicherungsdatei: "+new Date(lb).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}) : "Noch keine Sicherungsdatei erstellt."),
+    h("p",{class:"sub"},"Zusätzliche Kopie, die du selbst in der Hand hast. Tippe auf den Knopf und wähle im Teilen-Menü „Drive“."),
+    h("div",{class:"btns"}, h("button",{class:"btn pri", onclick:exportData}, "Sicherung an Drive senden"))));
+  const fi = h("input",{type:"file", id:"importFile", accept:".json,application/json", hidden:true});
+  fi.addEventListener("change", ()=>{ if(fi.files[0]) importData(fi.files[0]); fi.value=""; });
+  out.push(h("div",{class:"card"},
+    h("h2",null,"Aus Sicherungsdatei wiederherstellen"),
+    h("p",{class:"sub"},"Wähle eine Sicherungsdatei, auch direkt aus Drive. Einträge werden ergänzt, gleiche Einträge durch den neueren Stand ersetzt. Nichts wird gelöscht."),
+    fi, h("div",{class:"btns"}, h("button",{class:"btn ghost", onclick:()=>fi.click()}, "Datei auswählen"))));
+  const nb = h("input",{type:"checkbox", id:"notifyToggle"}); nb.checked = Notify.enabled;
+  nb.addEventListener("change", async ()=>{ Notify.enabled = nb.checked; lsSet("lebensordner.notify", nb.checked ? "on" : "off");
+    if (nb.checked && !(await Notify.ensurePermission(true))) toast("Benachrichtigungen sind in den Android-Einstellungen gesperrt.");
+    Notify.schedule(); });
+  out.push(h("div",{class:"card"},
+    h("h2",null,"Erinnerungen"),
+    h("label",{class:"toggle"}, nb, "Benachrichtigungen einschalten"),
+    h("p",{class:"sub"},"Du wirst erinnert vor Terminen (Vorlauf pro Termin einstellbar), wenn Aufgaben und Erinnerungen fällig sind (ohne Uhrzeit um 9 Uhr) und 14 und 3 Tage vor jeder Kündigungsfrist. Das funktioniert auch offline."),
+    isNative ? h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:async ()=>{ const ln=P("LocalNotifications"); if(!(await Notify.ensurePermission(true))) { toast("Bitte Benachrichtigungen in den Einstellungen erlauben."); return; } await ln.schedule({notifications:[{id:999, title:"Lebensordner", body:"So sehen deine Erinnerungen aus.", schedule:{at:new Date(Date.now()+5000)}, smallIcon:"ic_stat_icon"}]}); toast("Test-Benachrichtigung kommt in 5 Sekunden"); }}, "Test-Benachrichtigung")) : null));
+  out.push(h("div",{class:"card"},
+    h("h2",null,"App-Version"),
+    h("p",{class:"sub"}, "Installiert: "+(Update.current||"…") + (Update.latest ? " · Neueste: "+Update.latest.replace(/^v/,"") : "") + (Update.error ? " · "+Update.error : "")),
+    h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:()=>Update.check(true)}, "Nach Updates suchen"))));
+  const ex = Store.all().filter(i=>i.example);
+  out.push(h("div",{class:"card"},
+    h("h2",null,"Deine Daten"),
+    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung."),
+    ex.length ? h("div",{class:"btns"}, h("button",{class:"btn danger sm", onclick:removeExamples}, ex.length+" Beispiele entfernen")) : null));
+  return out;
+}
+/* ---------- forms (bottom sheet) ---------- */
+function closeSheet(){ document.querySelectorAll(".scrim").forEach(s=>s.remove()); }
+function field(label, input, hint){ return h("label",{class:"field"}, h("span",null,label), input, hint ? h("small",null,hint) : null); }
+function seg(name, options, value, onchange){
+  const box = h("div",{class:"seg", role:"group", "aria-label":name});
+  options.forEach(([k,l]) => box.append(h("button",{type:"button", "aria-pressed": String(value===k), onclick:()=>{ box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed","false")); box.querySelector('[data-k="'+k+'"]').setAttribute("aria-pressed","true"); onchange(k); }, "data-k":k}, l)));
+  return box;
+}
+function openForm(kind, existing){
+  closeSheet();
+  const it = existing ? Object.assign({}, existing) : { id:uid(), kind };
+  if (kind==="notiz" && !it.type) it.type = ({ideen:"idee",gedanken:"gedanke",aufgaben:"aufgabe",erinnerungen:"erinnerung"})[noteFilter] || "idee";
+  if (kind==="vertrag" && !existing) Object.assign(it, { interval:"monatlich", noticeUnit:"monate", notice:1, minTerm:12, renewal:12 });
+  if (kind==="termin" && !existing) it.date = iso(today());
+  const titles = { termin:"Termin", vertrag:"Vertrag", notiz:"Notiz" };
+  const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (kind==="vertrag") updCalc(); }); return el; };
+  const body = [];
+  let calcBox = null, calLinkBox = h("div",{class:"btns"});
+
+  if (kind==="termin"){
+    body.push(field("Was?", inp("title","text",{placeholder:"z. B. Zahnarzt", autocomplete:"off"})));
+    body.push(h("div",{class:"grid2"}, field("Datum", inp("date","date")), field("Ort", inp("location","text",{placeholder:"optional"}))));
+    body.push(h("div",{class:"grid2"}, field("Beginn", inp("time","time"), "leer = ganztägig"), field("Ende", inp("endTime","time"))));
+    body.push(field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"));
+    body.push(field("Notiz", inp("note","textarea",{placeholder:"Unterlagen mitnehmen …"})));
+  }
+  if (kind==="notiz"){
+    let dueBox;
+    const showDue = () => { dueBox.hidden = !(it.type==="aufgabe"||it.type==="erinnerung"); };
+    body.push(seg("Art", [["idee","Idee"],["gedanke","Gedanke"],["aufgabe","Aufgabe"],["erinnerung","Erinnerung"]], it.type, k=>{ it.type=k; showDue(); }));
+    body.push(field("Titel", inp("title","text",{placeholder:"Kurz und knapp", autocomplete:"off"})));
+    body.push(field("Details", inp("body","textarea",{placeholder:"Alles, was dir dazu einfällt"})));
+    dueBox = h("div",{class:"grid2"}, field("Fällig am", inp("due","date")), field("Uhrzeit", inp("dueTime","time")));
+    body.push(dueBox); showDue();
+    body.push(field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"})));
+  }
+  if (kind==="vertrag"){
+    body.push(field("Vertrag", inp("name","text",{placeholder:"z. B. Handyvertrag", autocomplete:"off"})));
+    body.push(h("div",{class:"grid2"}, field("Anbieter", inp("provider","text",{placeholder:"z. B. Telekom"})), field("Kategorie", (()=>{ const s=h("select",{id:"f_category"}, ["","Wohnen","Energie","Telefon & Internet","Versicherung","Mobilität","Finanzen","Abo & Streaming","Gesundheit & Sport","Sonstiges"].map(o=>h("option",{value:o}, o||"wählen"))); s.value=it.category||""; s.addEventListener("change",()=>{ it.category=s.value; }); return s; })())));
+    body.push(h("div",{class:"grid2"}, field("Kosten (€)", inp("cost","number",{inputmode:"decimal", step:"0.01", min:"0"})),
+      field("Zahlweise", (()=>{ const s=h("select",{id:"f_interval"}, Object.entries(INTERVAL).map(([k,v])=>h("option",{value:k}, v.l))); s.value=it.interval||"monatlich"; s.addEventListener("change",()=>{ it.interval=s.value; }); return s; })())));
+    body.push(h("div",{class:"grid2"}, field("Vertragsbeginn", inp("start","date")), field("Mindestlaufzeit (Monate)", inp("minTerm","number",{inputmode:"numeric", min:"0"}), "0 = jederzeit kündbar")));
+    body.push(h("div",{class:"grid2"}, field("Verlängert sich um (Monate)", inp("renewal","number",{inputmode:"numeric", min:"0"}), "0 = danach monatlich kündbar"),
+      field("Kündigungsfrist", h("div",{style:"display:flex;gap:6px"}, inp("notice","number",{inputmode:"numeric", min:"0", style:"width:70px;flex:none"}), (()=>{ const s=h("select",{id:"f_noticeUnit"}, [["monate","Monate"],["wochen","Wochen"],["tage","Tage"]].map(([k,l])=>h("option",{value:k},l))); s.value=it.noticeUnit||"monate"; s.addEventListener("change",()=>{ it.noticeUnit=s.value; updCalc(); }); return s; })()))));
+    calcBox = h("div",{class:"calc"}); body.push(calcBox);
+    body.push(h("div",{class:"grid2"}, field("Vertragsnummer", inp("number","text")), field("Kundennummer", inp("customer","text"))));
+    const cb = h("input",{type:"checkbox", id:"f_cancelled"}); cb.checked = !!it.cancelled;
+    const toBox = field("Gekündigt zum", inp("cancelledTo","date")); toBox.hidden = !it.cancelled;
+    cb.addEventListener("change", ()=>{ it.cancelled = cb.checked; toBox.hidden = !cb.checked; updCalc(); });
+    body.push(h("label",{class:"toggle"}, cb, "Bereits gekündigt")); body.push(toBox);
+    body.push(field("Notiz", inp("note","textarea",{placeholder:"Kontakt, Login-Hinweis (keine Passwörter), Besonderheiten"})));
+  }
+  function updCalc(){
+    if (calcBox){
+      calcBox.textContent = "";
+      const i = contractInfo(it);
+      if (it.cancelled) calcBox.append(h("span",null,"Gekündigt. Der Vertrag erscheint nicht mehr in den Fristen."));
+      else if (i.anytime) calcBox.append(h("span",null,"Jederzeit kündbar. Kündigst du heute, endet der Vertrag am "+fmt(i.end)+"."));
+      else if (i.deadline) { calcBox.append(h("b",null,"Kündigen bis "+fmt(i.deadline)+" ("+rel(i.days)+")"), h("span",{class:"sub"},"Die aktuelle Laufzeit endet am "+fmt(i.end)+". Danach verlängert er sich um "+(it.renewal===""||it.renewal==null?12:it.renewal)+" Monate.")); }
+      else calcBox.append(h("span",{class:"sub"},"Gib den Vertragsbeginn ein, dann rechnet die App die Kündigungsfrist aus."));
+    }
+    updCal();
+  }
+  function updCal(){
+    calLinkBox.textContent = "";
+    let url = null;
+    if (kind==="termin") url = gcalLink({ title: it.title || "Termin", date: it.date, time: it.time, endTime: it.endTime, details: it.note, location: it.location });
+    if (kind==="notiz" && (it.type==="aufgabe"||it.type==="erinnerung") && it.due) url = gcalLink({ title: (it.type==="aufgabe"?"Aufgabe: ":"Erinnerung: ")+(it.title||""), date: it.due, time: it.dueTime, details: it.body });
+    if (kind==="vertrag" && !it.cancelled) url = contractCalLink(it, contractInfo(it));
+    if (url) calLinkBox.append(h("a",{class:"btn ghost", href:url, target:"_blank", rel:"noopener", onclick:()=>{ save(false); }}, h("span",{html:ICON.termine, style:"width:18px;height:18px;display:inline-flex"}), "In Google Kalender"));
+  }
+  body.forEach(el => el.addEventListener && el.addEventListener("input", updCal));
+  updCalc();
+
+  const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
+  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent="Wirklich löschen?"; return; } Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  function save(close=true){
+    if (kind==="termin" && !it.date) { toast("Bitte ein Datum wählen"); return false; }
+    if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
+    if (kind==="notiz" && !(it.title||"").trim() && !(it.body||"").trim()) { toast("Bitte etwas eintragen"); return false; }
+    delete it.example;
+    Store.put(it); if (close) { closeSheet(); toast("Gespeichert"); }
+    return true;
+  }
+  const form = h("form",{class:"sheet", role:"dialog", "aria-label":titles[kind], onsubmit:e=>{ e.preventDefault(); save(); }},
+    h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null, (existing?"":"Neu: ")+titles[kind]), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    body, calLinkBox,
+    h("div",{class:"btns"}, h("button",{class:"btn pri", type:"submit", style:"flex:1"}, "Speichern"), delBtn));
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, form);
+  document.body.append(scrim);
+  if (!existing) setTimeout(()=>{ const f = form.querySelector("input[type=text]"); f && f.focus(); }, 50);
+}
+function chooseNew(){
+  closeSheet();
+  const opt = (k,l,d) => h("button",{class:"row", type:"button", onclick:()=>openForm(k)}, h("span",{class:"datebox", html:ICON[k==="termin"?"termine":k==="vertrag"?"vertraege":"notizen"], style:"padding:10px 0"}), h("div",{class:"main"}, h("span",{class:"t"}, l), h("span",{class:"m"}, d)));
+  const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Neu anlegen"}, h("div",{class:"grab"}), h("h2",null,"Was möchtest du anlegen?"),
+    h("div",{class:"list"}, opt("termin","Termin","Datum, Uhrzeit, Ort"), opt("vertrag","Vertrag","Kosten, Laufzeit, Kündigungsfrist"), opt("notiz","Idee, Gedanke, Aufgabe oder Erinnerung","mit Fälligkeit, wenn du willst")));
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
+  document.body.append(scrim);
+}
+$("#fab").addEventListener("click", ()=>{
+  if (tab==="termine") openForm("termin"); else if (tab==="vertraege") openForm("vertrag"); else if (tab==="notizen") openForm("notiz"); else chooseNew();
+});
+document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
+
+/* ---------- backup ---------- */
+function backupPayload(){ return JSON.stringify({ app:"Lebensordner", version:1, exportedAt:new Date().toISOString(), items:[...Store.items.values()] }, null, 2); }
+async function exportData(){
+  const payload = backupPayload(), filename = "lebensordner-"+iso(today())+".json";
+  const done = () => { lsSet("lebensordner.lastBackup", String(Date.now())); render(); };
+  const fs = P("Filesystem"), share = P("Share");
+  if (fs && share) {
+    try {
+      const w = await fs.writeFile({ path: filename, data: payload, directory: "CACHE", encoding: "utf8" });
+      await share.share({ title: "Lebensordner-Sicherung", text: "Sicherung vom "+fmt(today()), files: [w.uri], dialogTitle: "Sicherung speichern in …" });
+      done(); toast("Sicherung übergeben. Wähle beim nächsten Mal direkt „Drive“.");
+    } catch(e){ if (!/cancel/i.test(String(e && (e.message||e)))) toast("Teilen fehlgeschlagen: "+(e && e.message || e)); }
+    return;
+  }
+  try {
+    const file = new File([payload], filename, { type:"application/json" });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file], title:filename }); done(); return; }
+  } catch(e){ if (e && e.name==="AbortError") return; }
+  const a = h("a",{ href: URL.createObjectURL(new Blob([payload],{type:"application/json"})), download: filename }); document.body.append(a); a.click(); a.remove(); done();
+}
+async function importData(file){
+  let data; try { data = JSON.parse(await file.text()); } catch(e){ toast("Die Datei ist keine gültige Sicherung."); return; }
+  const items = Array.isArray(data) ? data : data && data.items;
+  if (!Array.isArray(items)) { toast("In der Datei wurden keine Einträge gefunden."); return; }
+  let n = 0;
+  for (const i of items) {
+    if (!i || !i.id || !["termin","vertrag","notiz"].includes(i.kind)) continue;
+    const cur = Store.items.get(i.id);
+    if (cur && (cur.updated||0) >= (i.updated||0)) continue;
+    Store.items.set(i.id, Object.assign({}, i)); n++;
+  }
+  render(); Store.persist();
+  toast(n ? n+" Einträge wiederhergestellt" : "Alles war schon auf dem neuesten Stand");
+}
+
+/* ---------- examples (marked, removable) ---------- */
+function loadExamples(){
+  const t = today(), d = n => iso(addDays(t,n));
+  const start1 = iso(addMonths(addDays(t, 40), -24));
+  const ex = [
+    { kind:"termin", title:"Zahnarzt Kontrolle", date:d(3), time:"08:30", endTime:"09:15", location:"Praxis Dr. Berger" },
+    { kind:"termin", title:"Abendessen mit Familie", date:d(9), time:"19:00" },
+    { kind:"vertrag", name:"Handyvertrag", provider:"Mobilfunkanbieter", category:"Telefon & Internet", cost:24.99, interval:"monatlich", start:start1, minTerm:24, renewal:1, notice:1, noticeUnit:"monate" },
+    { kind:"vertrag", name:"Hausratversicherung", provider:"Versicherer", category:"Versicherung", cost:89.40, interval:"jaehrlich", start:"2023-03-01", minTerm:12, renewal:12, notice:3, noticeUnit:"monate" },
+    { kind:"vertrag", name:"Streaming-Abo", category:"Abo & Streaming", cost:13.99, interval:"monatlich", start:"2024-06-15", minTerm:0, renewal:0, notice:0, noticeUnit:"tage" },
+    { kind:"notiz", type:"aufgabe", title:"Steuerunterlagen sortieren", due:d(2) },
+    { kind:"notiz", type:"erinnerung", title:"Reifenwechsel buchen", due:d(5), dueTime:"10:00" },
+    { kind:"notiz", type:"idee", title:"Balkon mit Hochbeet bepflanzen", body:"Tomaten, Kräuter, Erdbeeren. Maße vorher ausmessen." },
+    { kind:"notiz", type:"gedanke", title:"Öfter am Wochenende wandern gehen" }
+  ];
+  ex.forEach(e => Store.put(Object.assign({ id:"bsp-"+uid(), example:true }, e)));
+  toast("Beispiele geladen. Unter „Mehr“ kannst du sie wieder entfernen.");
+}
+function removeExamples(){ Store.all().filter(i=>i.example).forEach(i=>Store.remove(i.id)); toast("Beispiele entfernt"); }
+
+/* ---------- render ---------- */
+function render(){
+  renderTabs();
+  const names = { heute:"Heute", termine:"Termine", vertraege:"Verträge", notizen:"Notizen", mehr:"Mehr" };
+  $("#hTitle").textContent = names[tab];
+  $("#hSub").textContent = tab==="heute" ? new Date().toLocaleDateString("de-DE",{weekday:"long", day:"numeric", month:"long"}) : "";
+  const keepFocus = document.activeElement && document.activeElement.id;
+  const view = $("#view"); view.textContent = "";
+  const parts = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, mehr:vMehr }[tab]();
+  parts.forEach(p => view.append(p));
+  $("#fab").hidden = tab === "mehr";
+  if (keepFocus) { const el = document.getElementById(keepFocus); if (el && el.focus && view.contains(el)) el.focus(); }
+}
+setSync();
+(async () => {
+  await Store.load();
+  render();
+  const app = P("App");
+  if (app) {
+    app.addListener("backButton", () => {
+      if (document.querySelector(".scrim")) closeSheet();
+      else if (tab !== "heute") go("heute");
+      else app.exitApp();
+    });
+    app.addListener("resume", () => { render(); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
+  }
+  const ln = P("LocalNotifications");
+  if (ln) {
+    ln.addListener("localNotificationActionPerformed", ev => { const t = ev && ev.notification && ev.notification.extra && ev.notification.extra.tab; if (t) go(t); });
+    if (Notify.enabled && !lsGet("lebensordner.askedNotify")) { lsSet("lebensordner.askedNotify","1"); await Notify.ensurePermission(true); }
+    Notify.schedule();
+  }
+  Update.check(false);
+})();
+})();
+</script>
+</body>
+</html>

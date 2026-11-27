@@ -1,0 +1,1 @@
+Erste Version: Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Benachrichtigungen, automatische Android-Sicherung, Sicherungsdatei für Google Drive und Update-Funktion.

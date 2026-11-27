@@ -1,0 +1,80 @@
+name: APK bauen und veröffentlichen
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="0.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          IFS=. read -r MA MI PA <<< "$V"
+          echo "code=$(( MA * 10000 + MI * 100 + PA ))" >> "$GITHUB_OUTPUT"
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: Update-Quelle eintragen
+        run: sed -i "s#__UPDATE_REPO__#${GITHUB_REPOSITORY}#" www/index.html
+
+      - name: Web-Dateien in Android-Projekt kopieren
+        run: npx cap sync android
+
+      - name: Signaturschlüssel bereitstellen
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "Secret KEYSTORE_B64 fehlt"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "LEBENSORDNER_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: APK bauen
+        working-directory: android
+        env:
+          LEBENSORDNER_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          LEBENSORDNER_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          LEBENSORDNER_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PappVersionName=${{ steps.ver.outputs.name }} -PappVersionCode=${{ steps.ver.outputs.code }}
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Lebensordner-${{ steps.ver.outputs.name }}.apk"
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Lebensordner-${{ steps.ver.outputs.name }}.apk
+          body_path: CHANGELOG-latest.md
+          fail_on_unmatched_files: true
+
+      - name: APK als Artefakt ablegen
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lebensordner-${{ steps.ver.outputs.name }}
+          path: Lebensordner-*.apk

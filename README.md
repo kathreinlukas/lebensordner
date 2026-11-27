@@ -1,0 +1,27 @@
+# Lebensordner
+
+Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Alles bleibt lokal auf dem Handy.
+
+- **Speicher:** Android SharedPreferences (über Capacitor Preferences). Wird von der automatischen Android-Sicherung in Google Drive mitgesichert.
+- **Sicherungsdatei:** JSON-Export über das Teilen-Menü (z. B. nach Drive), Import per Dateiauswahl.
+- **Erinnerungen:** lokale Benachrichtigungen (Termine mit Vorlauf, fällige Aufgaben, 14 und 3 Tage vor Kündigungsfristen).
+- **Updates:** Die App fragt `api.github.com/repos/<repo>/releases/latest` ab und bietet die neue APK zum Download an. Dafür muss das Repository öffentlich sein (es enthält keine persönlichen Daten).
+
+## Aufbau
+
+- `www/index.html` – die komplette App (HTML/CSS/JS, ohne Build-Schritt)
+- `android/` – Capacitor-Android-Projekt
+- `.github/workflows/release.yml` – baut bei jedem Tag `vX.Y.Z` eine signierte APK und hängt sie an ein GitHub-Release
+
+## Neue Version veröffentlichen
+
+1. Änderungen in `www/index.html` machen.
+2. Text für die Update-Meldung in `CHANGELOG-latest.md` schreiben.
+3. Tag setzen und pushen: `git tag v1.0.1 && git push origin v1.0.1`
+
+Die App zeigt das Update beim nächsten Start an.
+
+## Benötigte Repository-Secrets
+
+`KEYSTORE_B64` (Keystore als Base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+Der Keystore darf nie verloren gehen: Ohne ihn lassen sich Updates nicht über die installierte App installieren.
