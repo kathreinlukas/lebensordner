@@ -1,1 +1,1 @@
-Erste Version: Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Benachrichtigungen, automatische Android-Sicherung, Sicherungsdatei für Google Drive und Update-Funktion.
+Neu: Bei jedem Vertrag kannst du jetzt PDFs hinterlegen, zum Beispiel den Vertrag selbst oder die Kündigungsbestätigung. Öffne den Vertrag, tippe auf „+ PDF hinzufügen“ und später auf „Öffnen“. Die PDFs liegen in der App, funktionieren offline und sind in der Sicherungsdatei enthalten.

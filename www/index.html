@@ -311,6 +311,40 @@ const Update = {
   }
 };
 
+/* ---------- contract documents (PDF files in the app's private files folder) ---------- */
+const Docs = {
+  available(){ return !!P("Filesystem"); },
+  readB64(file){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); },
+  async add(it, file){
+    const fs = P("Filesystem");
+    if (!fs) { toast("PDFs kannst du nur in der Android-App hinterlegen."); return false; }
+    if (file.type && file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) { toast("Bitte eine PDF-Datei wählen."); return false; }
+    if (file.size > 20*1024*1024) { toast("Die Datei ist größer als 20 MB und kann nicht hinterlegt werden."); return false; }
+    const id = uid(), path = "vertraege/" + it.id + "/" + id + ".pdf";
+    try {
+      await fs.writeFile({ path, data: await this.readB64(file), directory: "DATA", recursive: true });
+      (it.docs = it.docs || []).push({ id, name: file.name || "Vertrag.pdf", size: file.size, path, added: Date.now() });
+      return true;
+    } catch(e){ toast("PDF konnte nicht gespeichert werden: " + (e && e.message || e)); return false; }
+  },
+  async open(doc){
+    const fs = P("Filesystem"), op = P("FileOpener");
+    if (!fs || !op) { toast("PDFs lassen sich nur in der Android-App öffnen."); return; }
+    try {
+      const { uri } = await fs.getUri({ path: doc.path, directory: "DATA" });
+      await op.open({ filePath: uri, contentType: "application/pdf" });
+    } catch(e){
+      const m = String(e && (e.message || e));
+      toast(/activity|no app|not found/i.test(m) ? "Keine App zum Anzeigen von PDFs gefunden. Installiere z. B. Google Drive oder Adobe Acrobat." : "PDF konnte nicht geöffnet werden: " + m);
+    }
+  },
+  async removeFile(doc){ const fs = P("Filesystem"); if (!fs) return; try { await fs.deleteFile({ path: doc.path, directory: "DATA" }); } catch(e){} },
+  async read(doc){ const fs = P("Filesystem"); if (!fs) return null; try { return (await fs.readFile({ path: doc.path, directory: "DATA" })).data; } catch(e){ return null; } },
+  async exists(doc){ const fs = P("Filesystem"); if (!fs) return false; try { await fs.stat({ path: doc.path, directory: "DATA" }); return true; } catch(e){ return false; } },
+  async write(doc, b64){ const fs = P("Filesystem"); if (!fs) return false; try { await fs.writeFile({ path: doc.path, data: b64, directory: "DATA", recursive: true }); return true; } catch(e){ return false; } }
+};
+const kb = n => n >= 1048576 ? (n/1048576).toLocaleString("de-DE",{maximumFractionDigits:1})+" MB" : Math.max(1, Math.round(n/1024))+" KB";
+
 /* ---------- domain logic ---------- */
 const INTERVAL = { monatlich:{l:"monatlich",div:1,short:"/Monat"}, quartal:{l:"vierteljährlich",div:3,short:"/Quartal"}, halbjahr:{l:"halbjährlich",div:6,short:"/Halbjahr"}, jaehrlich:{l:"jährlich",div:12,short:"/Jahr"}, einmalig:{l:"einmalig",div:0,short:" einmalig"} };
 const monthly = c => { const iv = INTERVAL[c.interval]||INTERVAL.monatlich; return iv.div ? (Number(c.cost)||0)/iv.div : 0; };
@@ -472,7 +506,7 @@ function vVertraege(){
     out.push(h("button",{class:"contract", onclick:()=>openForm("vertrag", c)},
       h("div",{class:"hd"}, h("div",null, h("div",{class:"nm"}, c.name||"Vertrag"), h("div",{class:"sub"}, [c.provider, c.category].filter(Boolean).join(" · "))),
         h("div",{class:"cost"}, eur(Number(c.cost)||0), h("span",{class:"sub"}, iv.short))),
-      h("div",{class:"meta"}, h("span",{class:"pill "+cls}, status), i.days!=null && !c.cancelled && !i.anytime ? h("span",null, rel(i.days)) : null, i.end && !c.cancelled ? h("span",null, (i.anytime?"Ende frühestens ":"Laufzeit bis ")+fmt(i.end)) : null, c.example ? h("span",{class:"pill acc"},"Beispiel") : null),
+      h("div",{class:"meta"}, h("span",{class:"pill "+cls}, status), i.days!=null && !c.cancelled && !i.anytime ? h("span",null, rel(i.days)) : null, i.end && !c.cancelled ? h("span",null, (i.anytime?"Ende frühestens ":"Laufzeit bis ")+fmt(i.end)) : null, (c.docs||[]).length ? h("span",{class:"pill"}, (c.docs.length===1?"1 PDF":c.docs.length+" PDFs")) : null, c.example ? h("span",{class:"pill acc"},"Beispiel") : null),
       meter));
   });
   return out;
@@ -510,7 +544,7 @@ function vMehr(){
   const ub = Update.banner(); if (ub) out.push(ub);
   out.push(h("div",{class:"card"},
     h("h2",null,"Automatische Sicherung"),
-    h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück."),
+    h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück. Vertrags-PDFs sind dabei, solange alles zusammen unter 25 MB bleibt. Die Sicherungsdatei unten enthält die PDFs immer."),
     h("p",{class:"sub"},"Einmal prüfen: Einstellungen › Google › Sicherung › „Sicherung durch Google One“ muss eingeschaltet sein.")));
   out.push(h("div",{class:"card"},
     h("h2",null,"Sicherungsdatei in Drive ablegen"),
@@ -593,6 +627,29 @@ function openForm(kind, existing){
     const toBox = field("Gekündigt zum", inp("cancelledTo","date")); toBox.hidden = !it.cancelled;
     cb.addEventListener("change", ()=>{ it.cancelled = cb.checked; toBox.hidden = !cb.checked; updCalc(); });
     body.push(h("label",{class:"toggle"}, cb, "Bereits gekündigt")); body.push(toBox);
+    const docBox = h("div",{class:"field"});
+    const docInput = h("input",{type:"file", id:"f_docs", accept:"application/pdf,.pdf", multiple:true, hidden:true});
+    const drawDocs = () => {
+      docBox.textContent = "";
+      docBox.append(h("span",null,"Vertragsunterlagen (PDF)"));
+      const docs = it.docs || [];
+      if (docs.length) docBox.append(h("div",{class:"list"}, docs.map(d => h("div",{class:"row"},
+        h("span",{class:"datebox", style:"font-size:.7rem;font-weight:700;padding:10px 0"}, "PDF"),
+        h("div",{class:"main"}, h("span",{class:"t"}, d.name), h("span",{class:"m"}, kb(d.size||0)+" · hinzugefügt "+fmt(new Date(d.added||Date.now())))),
+        h("div",{class:"side"},
+          h("button",{class:"btn sm pri", type:"button", onclick:()=>Docs.open(d)}, "Öffnen"),
+          (() => { let armed=false; const b=h("button",{class:"btn sm ghost", type:"button"}, "Entfernen"); b.addEventListener("click", async ()=>{ if(!armed){ armed=true; b.textContent="Sicher?"; return; } await Docs.removeFile(d); it.docs = (it.docs||[]).filter(x=>x.id!==d.id); if (Store.items.has(it.id)) Store.put(Object.assign({}, it)); drawDocs(); toast("PDF entfernt"); }); return b; })())))));
+      else docBox.append(h("small",null, Docs.available() ? "Noch kein PDF hinterlegt. Die Datei wird in der App gespeichert und ist auch ohne Internet abrufbar." : "PDFs kannst du in der Android-App hinterlegen."));
+      if (Docs.available()) docBox.append(h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>docInput.click()}, "+ PDF hinzufügen")));
+    };
+    docInput.addEventListener("change", async () => {
+      const files = [...docInput.files]; docInput.value = "";
+      let n = 0; for (const f of files) if (await Docs.add(it, f)) n++;
+      if (n) { if ((it.name||"").trim()) Store.put(Object.assign({}, it)); toast(n === 1 ? "PDF hinterlegt" : n+" PDFs hinterlegt"); }
+      drawDocs();
+    });
+    drawDocs();
+    body.push(docBox, docInput);
     body.push(field("Notiz", inp("note","textarea",{placeholder:"Kontakt, Login-Hinweis (keine Passwörter), Besonderheiten"})));
   }
   function updCalc(){
@@ -618,7 +675,7 @@ function openForm(kind, existing){
   updCalc();
 
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
-  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent="Wirklich löschen?"; return; } Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent="Wirklich löschen?"; return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
   function save(close=true){
     if (kind==="termin" && !it.date) { toast("Bitte ein Datum wählen"); return false; }
     if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
@@ -650,9 +707,14 @@ $("#fab").addEventListener("click", ()=>{
 document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
 
 /* ---------- backup ---------- */
-function backupPayload(){ return JSON.stringify({ app:"Lebensordner", version:1, exportedAt:new Date().toISOString(), items:[...Store.items.values()] }, null, 2); }
+async function backupPayload(){
+  const files = {};
+  for (const c of Store.all("vertrag")) for (const d of (c.docs||[])) { const b = await Docs.read(d); if (b) files[d.path] = b; }
+  return JSON.stringify({ app:"Lebensordner", version:2, exportedAt:new Date().toISOString(), items:[...Store.items.values()], files });
+}
 async function exportData(){
-  const payload = backupPayload(), filename = "lebensordner-"+iso(today())+".json";
+  toast("Sicherung wird erstellt …");
+  const payload = await backupPayload(), filename = "lebensordner-"+iso(today())+".json";
   const done = () => { lsSet("lebensordner.lastBackup", String(Date.now())); render(); };
   const fs = P("Filesystem"), share = P("Share");
   if (fs && share) {
@@ -680,8 +742,13 @@ async function importData(file){
     if (cur && (cur.updated||0) >= (i.updated||0)) continue;
     Store.items.set(i.id, Object.assign({}, i)); n++;
   }
+  let f = 0;
+  const files = (data && data.files) || {};
+  for (const c of Store.all("vertrag")) for (const d of (c.docs||[])) {
+    if (files[d.path] && !(await Docs.exists(d)) && await Docs.write(d, files[d.path])) f++;
+  }
   render(); Store.persist();
-  toast(n ? n+" Einträge wiederhergestellt" : "Alles war schon auf dem neuesten Stand");
+  toast((n ? n+" Einträge wiederhergestellt" : "Alle Einträge waren schon aktuell") + (f ? ", "+(f===1?"1 PDF":f+" PDFs")+" zurückgeholt" : ""));
 }
 
 /* ---------- examples (marked, removable) ---------- */
