@@ -108,8 +108,8 @@ textarea{min-height:90px;resize:vertical}
 
 /* bottom nav */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));padding-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));padding-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px))}
-nav.tabs .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--nav-h)}
-nav.tabs button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.7rem;color:var(--muted)}
+nav.tabs .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);height:var(--nav-h)}
+nav.tabs button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.66rem;color:var(--muted);padding:0 2px;min-width:0}
 nav.tabs button svg{width:22px;height:22px}
 nav.tabs button[aria-current="page"]{color:var(--accent);font-weight:600}
 .fab{position:fixed;z-index:7;right:max(18px,calc(var(--safe-area-inset-right,env(safe-area-inset-right,0px)) + 18px));bottom:calc(var(--nav-h) + 16px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));width:58px;height:58px;border-radius:18px;border:0;background:var(--sun);color:#1b1404;box-shadow:0 6px 18px rgba(0,0,0,.18);display:grid;place-items:center}
@@ -130,6 +130,21 @@ nav.tabs button[aria-current="page"]{color:var(--accent);font-weight:600}
 .toggle input{width:20px;height:20px}
 .calc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;font-size:.88rem;display:flex;flex-direction:column;gap:4px}
 .upd{border-color:var(--sun)}
+.monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.monthnav b{font-family:var(--f-display);font-size:1.05rem}
+.monthnav button{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:1.2rem;line-height:1}
+.fin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fin div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.fin b{font-family:var(--f-display);font-size:1.05rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fin span{font-size:.75rem;color:var(--muted)}
+.pos{color:var(--ok)} .neg{color:var(--crit)}
+.amt{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bars{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:.85rem}
+.bar .track{grid-column:1/-1;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.bar .track i{display:block;height:100%;background:var(--accent)}
+.bal{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.bal b{font-family:var(--f-display);font-size:1.3rem;font-variant-numeric:tabular-nums}
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 90px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.88rem;max-width:calc(100% - 32px)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
 .card p{margin:0}
@@ -185,6 +200,7 @@ const ICON = {
   termine:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   vertraege:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
   notizen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
+  finanzen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19M16 15h2"/><path d="M6 6V5a2 2 0 0 1 2-2h8"/></svg>',
   mehr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>'
 };
@@ -390,7 +406,7 @@ function contractCalLink(c, info){
 }
 
 /* ---------- navigation ---------- */
-const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["mehr","Mehr"]];
+const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["finanzen","Finanzen"],["mehr","Mehr"]];
 let tab = (location.hash||"").slice(1); if (!TABS.some(t=>t[0]===tab)) tab = "heute";
 let noteFilter = "alle", noteQuery = "", showPast = false;
 function go(t){ tab = t; try { history.replaceState(null,"","#"+t); } catch(e){ location.hash = t; } render(); window.scrollTo(0,0); }
@@ -573,7 +589,7 @@ function vMehr(){
   const ex = Store.all().filter(i=>i.example);
   out.push(h("div",{class:"card"},
     h("h2",null,"Deine Daten"),
-    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung."),
+    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung."),
     ex.length ? h("div",{class:"btns"}, h("button",{class:"btn danger sm", onclick:removeExamples}, ex.length+" Beispiele entfernen")) : null));
   return out;
 }
@@ -618,6 +634,7 @@ function openForm(kind, existing){
     body.push(h("div",{class:"grid2"}, field("Anbieter", inp("provider","text",{placeholder:"z. B. Telekom"})), field("Kategorie", (()=>{ const s=h("select",{id:"f_category"}, ["","Wohnen","Energie","Telefon & Internet","Versicherung","Mobilität","Finanzen","Abo & Streaming","Gesundheit & Sport","Sonstiges"].map(o=>h("option",{value:o}, o||"wählen"))); s.value=it.category||""; s.addEventListener("change",()=>{ it.category=s.value; }); return s; })())));
     body.push(h("div",{class:"grid2"}, field("Kosten (€)", inp("cost","number",{inputmode:"decimal", step:"0.01", min:"0"})),
       field("Zahlweise", (()=>{ const s=h("select",{id:"f_interval"}, Object.entries(INTERVAL).map(([k,v])=>h("option",{value:k}, v.l))); s.value=it.interval||"monatlich"; s.addEventListener("change",()=>{ it.interval=s.value; }); return s; })())));
+    body.push(field("Wird abgebucht von", (()=>{ const s=h("select",{id:"f_account"}, [["","keinem Konto zuordnen"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l])=>h("option",{value:k},l))); s.value=it.account||""; s.addEventListener("change",()=>{ it.account=s.value; }); return s; })(), "Dann erscheinen die Kosten automatisch als Ausgabe in den Finanzen."));
     body.push(h("div",{class:"grid2"}, field("Vertragsbeginn", inp("start","date")), field("Mindestlaufzeit (Monate)", inp("minTerm","number",{inputmode:"numeric", min:"0"}), "0 = jederzeit kündbar")));
     body.push(h("div",{class:"grid2"}, field("Verlängert sich um (Monate)", inp("renewal","number",{inputmode:"numeric", min:"0"}), "0 = danach monatlich kündbar"),
       field("Kündigungsfrist", h("div",{style:"display:flex;gap:6px"}, inp("notice","number",{inputmode:"numeric", min:"0", style:"width:70px;flex:none"}), (()=>{ const s=h("select",{id:"f_noticeUnit"}, [["monate","Monate"],["wochen","Wochen"],["tage","Tage"]].map(([k,l])=>h("option",{value:k},l))); s.value=it.noticeUnit||"monate"; s.addEventListener("change",()=>{ it.noticeUnit=s.value; updCalc(); }); return s; })()))));
@@ -697,12 +714,12 @@ function chooseNew(){
   closeSheet();
   const opt = (k,l,d) => h("button",{class:"row", type:"button", onclick:()=>openForm(k)}, h("span",{class:"datebox", html:ICON[k==="termin"?"termine":k==="vertrag"?"vertraege":"notizen"], style:"padding:10px 0"}), h("div",{class:"main"}, h("span",{class:"t"}, l), h("span",{class:"m"}, d)));
   const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Neu anlegen"}, h("div",{class:"grab"}), h("h2",null,"Was möchtest du anlegen?"),
-    h("div",{class:"list"}, opt("termin","Termin","Datum, Uhrzeit, Ort"), opt("vertrag","Vertrag","Kosten, Laufzeit, Kündigungsfrist"), opt("notiz","Idee, Gedanke, Aufgabe oder Erinnerung","mit Fälligkeit, wenn du willst")));
+    h("div",{class:"list"}, opt("termin","Termin","Datum, Uhrzeit, Ort"), opt("vertrag","Vertrag","Kosten, Laufzeit, Kündigungsfrist"), opt("notiz","Idee, Gedanke, Aufgabe oder Erinnerung","mit Fälligkeit, wenn du willst"), h("button",{class:"row", type:"button", onclick:()=>openBooking()}, h("span",{class:"datebox", html:ICON.finanzen, style:"padding:10px 0"}), h("div",{class:"main"}, h("span",{class:"t"}, "Einnahme oder Ausgabe"), h("span",{class:"m"}, "Privat-, Gemeinschafts- oder Geschäftskonto")))));
   const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
   document.body.append(scrim);
 }
 $("#fab").addEventListener("click", ()=>{
-  if (tab==="termine") openForm("termin"); else if (tab==="vertraege") openForm("vertrag"); else if (tab==="notizen") openForm("notiz"); else chooseNew();
+  if (tab==="termine") openForm("termin"); else if (tab==="vertraege") openForm("vertrag"); else if (tab==="notizen") openForm("notiz"); else if (tab==="finanzen") openBooking(); else chooseNew();
 });
 document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
 
@@ -737,7 +754,7 @@ async function importData(file){
   if (!Array.isArray(items)) { toast("In der Datei wurden keine Einträge gefunden."); return; }
   let n = 0;
   for (const i of items) {
-    if (!i || !i.id || !["termin","vertrag","notiz"].includes(i.kind)) continue;
+    if (!i || !i.id || !["termin","vertrag","notiz","buchung","konto"].includes(i.kind)) continue;
     const cur = Store.items.get(i.id);
     if (cur && (cur.updated||0) >= (i.updated||0)) continue;
     Store.items.set(i.id, Object.assign({}, i)); n++;
@@ -758,28 +775,200 @@ function loadExamples(){
   const ex = [
     { kind:"termin", title:"Zahnarzt Kontrolle", date:d(3), time:"08:30", endTime:"09:15", location:"Praxis Dr. Berger" },
     { kind:"termin", title:"Abendessen mit Familie", date:d(9), time:"19:00" },
-    { kind:"vertrag", name:"Handyvertrag", provider:"Mobilfunkanbieter", category:"Telefon & Internet", cost:24.99, interval:"monatlich", start:start1, minTerm:24, renewal:1, notice:1, noticeUnit:"monate" },
-    { kind:"vertrag", name:"Hausratversicherung", provider:"Versicherer", category:"Versicherung", cost:89.40, interval:"jaehrlich", start:"2023-03-01", minTerm:12, renewal:12, notice:3, noticeUnit:"monate" },
+    { kind:"vertrag", account:"privat", name:"Handyvertrag", provider:"Mobilfunkanbieter", category:"Telefon & Internet", cost:24.99, interval:"monatlich", start:start1, minTerm:24, renewal:1, notice:1, noticeUnit:"monate" },
+    { kind:"vertrag", account:"gemeinsam", name:"Hausratversicherung", provider:"Versicherer", category:"Versicherung", cost:89.40, interval:"jaehrlich", start:"2023-03-01", minTerm:12, renewal:12, notice:3, noticeUnit:"monate" },
     { kind:"vertrag", name:"Streaming-Abo", category:"Abo & Streaming", cost:13.99, interval:"monatlich", start:"2024-06-15", minTerm:0, renewal:0, notice:0, noticeUnit:"tage" },
     { kind:"notiz", type:"aufgabe", title:"Steuerunterlagen sortieren", due:d(2) },
     { kind:"notiz", type:"erinnerung", title:"Reifenwechsel buchen", due:d(5), dueTime:"10:00" },
     { kind:"notiz", type:"idee", title:"Balkon mit Hochbeet bepflanzen", body:"Tomaten, Kräuter, Erdbeeren. Maße vorher ausmessen." },
-    { kind:"notiz", type:"gedanke", title:"Öfter am Wochenende wandern gehen" }
+    { kind:"notiz", type:"gedanke", title:"Öfter am Wochenende wandern gehen" },
+    { kind:"buchung", type:"einnahme", account:"privat", amount:3200, category:"Gehalt", note:"Gehalt", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 1), -2)), repeat:"monatlich" },
+    { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:1150, category:"Wohnen", note:"Miete", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 3), -2)), repeat:"monatlich" },
+    { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:86.4, category:"Lebensmittel", note:"Wocheneinkauf", date: d(-2) },
+    { kind:"buchung", type:"einnahme", account:"geschaeft", amount:1800, category:"Umsatz & Honorar", note:"Rechnung 2026-041", date: d(-5) },
+    { kind:"buchung", type:"ausgabe", account:"geschaeft", amount:49.9, category:"Software & Technik", note:"Buchhaltungssoftware", date: d(-8) }
   ];
   ex.forEach(e => Store.put(Object.assign({ id:"bsp-"+uid(), example:true }, e)));
   toast("Beispiele geladen. Unter „Mehr“ kannst du sie wieder entfernen.");
 }
 function removeExamples(){ Store.all().filter(i=>i.example).forEach(i=>Store.remove(i.id)); toast("Beispiele entfernt"); }
 
+/* ---------- finances: three accounts, bookings, standing orders, contract costs ---------- */
+const ACCOUNTS = [["privat","Privatkonto"],["gemeinsam","Gemeinschaftskonto"],["geschaeft","Geschäftskonto"]];
+const accSettings = k => Store.items.get("konto-"+k) || { id:"konto-"+k, kind:"konto", account:k };
+const accName = k => (accSettings(k).label || "").trim() || (ACCOUNTS.find(a=>a[0]===k)||[k,k])[1];
+const REPEAT = { keine:["einmalig",0], monatlich:["monatlich",1], quartal:["vierteljährlich",3], halbjahr:["halbjährlich",6], jaehrlich:["jährlich",12] };
+const CAT_OUT = ["Wohnen","Lebensmittel","Haushalt","Mobilität","Versicherung","Abos & Verträge","Gesundheit","Kleidung","Freizeit","Urlaub","Bildung","Geschenke","Kinder","Steuern & Abgaben","Kredit & Sparen","Bürobedarf","Wareneinkauf","Software & Technik","Reisekosten","Werbung","Sonstiges"];
+const CAT_IN = ["Gehalt","Umsatz & Honorar","Erstattung","Zinsen & Dividenden","Kindergeld","Einzahlung","Geschenk","Verkauf","Sonstiges"];
+let finAcc = lsGet("lebensordner.finAcc") || "alle";
+let finMonth = (() => { const d = today(); d.setDate(1); return d; })();
+const sum = a => a.reduce((x,y)=>x+y,0);
+const money = n => (n<0?"−":"") + eur(Math.abs(n));
+function occurrences(from, to, acc){
+  const out = [];
+  const inAcc = a => acc === "alle" || a === acc;
+  const expand = (base, months, end, push) => {
+    if (!base) return;
+    if (!months) { if (base >= from && base <= to && (!end || base <= end)) push(base); return; }
+    let k = Math.max(0, Math.floor(((from.getFullYear()-base.getFullYear())*12 + from.getMonth()-base.getMonth())/months) - 1);
+    for (let n = 0; n < 2000; n++, k++) {
+      const d = addMonths(base, k*months);
+      if (d > to || (end && d > end)) break;
+      if (d >= from) push(d);
+    }
+  };
+  Store.all("buchung").forEach(b => {
+    if (!inAcc(b.account)) return;
+    const amt = (Number(b.amount)||0) * (b.type === "einnahme" ? 1 : -1);
+    expand(parse(b.date), (REPEAT[b.repeat]||REPEAT.keine)[1], parse(b.repeatEnd), d => out.push({ date:d, amount:amt, account:b.account, category:b.category||"Sonstiges", text:b.note||b.category||"", src:b, kind:"buchung", recurring: !!(REPEAT[b.repeat]||[0,0])[1] }));
+  });
+  Store.all("vertrag").forEach(c => {
+    if (!c.account || !inAcc(c.account)) return;
+    const iv = INTERVAL[c.interval] || INTERVAL.monatlich;
+    const end = c.cancelled ? parse(c.cancelledTo) : null;
+    expand(parse(c.start), iv.div, end, d => out.push({ date:d, amount:-(Number(c.cost)||0), account:c.account, category:"Abos & Verträge", text:c.name||"Vertrag", src:c, kind:"vertrag", recurring:true }));
+  });
+  return out.sort((a,b)=>b.date-a.date || a.amount-b.amount);
+}
+function balance(k){
+  const st = accSettings(k);
+  if (st.startBalance === undefined || st.startBalance === "" || !st.startDate) return null;
+  const from = parse(st.startDate), t = today();
+  return (Number(st.startBalance)||0) + sum(occurrences(from, t, k).map(o=>o.amount));
+}
+function vFinanzen(){
+  const out = [];
+  out.push(h("div",{class:"chips"}, [["alle","Alle Konten"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l]) => h("button",{class:"chip", "aria-pressed": String(finAcc===k), onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }}, l))));
+  const from = new Date(finMonth), to = new Date(finMonth.getFullYear(), finMonth.getMonth()+1, 0);
+  const occ = occurrences(from, to, finAcc);
+  const inc = sum(occ.filter(o=>o.amount>0).map(o=>o.amount)), exp = -sum(occ.filter(o=>o.amount<0).map(o=>o.amount)), res = inc - exp;
+  out.push(h("div",{class:"monthnav"},
+    h("button",{type:"button", "aria-label":"Vorheriger Monat", onclick:()=>{ finMonth = addMonths(finMonth,-1); render(); }}, "‹"),
+    h("b",null, finMonth.toLocaleDateString("de-DE",{month:"long", year:"numeric"})),
+    h("button",{type:"button", "aria-label":"Nächster Monat", onclick:()=>{ finMonth = addMonths(finMonth,1); render(); }}, "›")));
+  out.push(h("div",{class:"fin"},
+    h("div",null, h("span",null,"Einnahmen"), h("b",{class:"pos"}, eur(inc))),
+    h("div",null, h("span",null,"Ausgaben"), h("b",{class:"neg"}, eur(exp))),
+    h("div",null, h("span",null,"Ergebnis"), h("b",{class: res>=0?"pos":"neg"}, money(res)))));
+  if (finAcc === "alle") {
+    out.push(h("div",{class:"list"}, ACCOUNTS.map(([k]) => {
+      const o = occurrences(from, to, k), r = sum(o.map(x=>x.amount)), b = balance(k);
+      return h("button",{class:"row", onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }},
+        h("div",{class:"main"}, h("span",{class:"t"}, accName(k)), h("span",{class:"m"}, b===null ? "Kontostand: noch kein Anfangsstand" : "Kontostand heute: "+money(b))),
+        h("span",{class:"amt "+(r>=0?"pos":"neg")}, money(r)));
+    })));
+  } else {
+    const b = balance(finAcc), st = accSettings(finAcc);
+    out.push(h("div",{class:"card"},
+      b === null
+        ? h("p",{class:"sub"}, "Trage einmal den aktuellen Kontostand ein. Ab dann rechnet die App den Stand mit jeder Buchung weiter.")
+        : h("div",{class:"bal"}, h("span",{class:"sub"}, "Kontostand heute, berechnet ab "+fmt(parse(st.startDate))), h("b",{class: b>=0?"":"neg"}, money(b))),
+      h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:()=>openAccount(finAcc)}, b===null ? "Kontostand eintragen" : "Konto bearbeiten"))));
+  }
+  const cats = {};
+  occ.filter(o=>o.amount<0).forEach(o => { cats[o.category] = (cats[o.category]||0) - o.amount; });
+  const top = Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  if (top.length) out.push(h("section",null, h("h2",null,"Ausgaben nach Kategorie"), h("div",{class:"bars"}, top.map(([c,v]) => h("div",{class:"bar"}, h("span",null,c), h("span",{class:"amt"}, eur(v)), h("div",{class:"track"}, h("i",{style:"width:"+Math.max(2,Math.round(v/top[0][1]*100))+"%"})))))));
+  out.push(h("section",null, h("div",{class:"sec-h"}, h("h2",null,"Buchungen"), h("span",{class:"sub"}, occ.length+" im Monat")),
+    occ.length ? h("div",{class:"list"}, occ.map(o => h("button",{class:"row", onclick:()=> o.kind==="vertrag" ? openForm("vertrag", o.src) : openBooking(o.src)},
+      dateBox(o.date, o.amount>=0 ? "ok" : ""),
+      h("div",{class:"main"}, h("span",{class:"t"}, o.text || o.category), h("span",{class:"m"}, [o.category !== o.text ? o.category : null, finAcc==="alle" ? accName(o.account) : null, o.kind==="vertrag" ? "aus Vertrag" : o.recurring ? "Dauerauftrag" : null].filter(Boolean).join(" · "))),
+      h("div",{class:"side"}, h("span",{class:"amt "+(o.amount>=0?"pos":"neg")}, money(o.amount)), o.src.example ? h("span",{class:"pill acc"},"Beispiel") : null))))
+    : h("div",{class:"empty"}, h("b",null,"Keine Buchungen in diesem Monat."), "Tippe auf das Plus, um eine Einnahme oder Ausgabe einzutragen. Gehalt, Miete und Sparraten legst du einmal als Dauerauftrag an. Verträge mit Konto erscheinen von selbst.")));
+  out.push(h("div",{class:"btns"},
+    h("button",{class:"btn ghost sm", onclick:()=>exportCsv(from, to, "monat")}, "Monat als CSV"),
+    h("button",{class:"btn ghost sm", onclick:()=>exportCsv(new Date(finMonth.getFullYear(),0,1), new Date(finMonth.getFullYear(),11,31), "jahr")}, "Jahr "+finMonth.getFullYear()+" als CSV")));
+  return out;
+}
+function openBooking(existing){
+  closeSheet();
+  const it = existing ? Object.assign({}, existing) : { id:uid(), kind:"buchung", type:"ausgabe", account: finAcc==="alle" ? "privat" : finAcc, date: iso(today()), repeat:"keine", category:"" };
+  const catSel = h("select",{id:"b_category"});
+  const fillCats = () => { catSel.textContent=""; const list = it.type==="einnahme" ? CAT_IN : CAT_OUT; catSel.append(h("option",{value:""},"Kategorie wählen")); list.forEach(c=>catSel.append(h("option",{value:c},c))); if (it.category && !list.includes(it.category)) catSel.append(h("option",{value:it.category}, it.category)); catSel.value = it.category||""; };
+  catSel.addEventListener("change", ()=>{ it.category = catSel.value; });
+  fillCats();
+  const amt = h("input",{type:"text", id:"b_amount", inputmode:"decimal", placeholder:"0,00", autocomplete:"off"});
+  amt.value = it.amount ? String(it.amount).replace(".",",") : "";
+  amt.addEventListener("input", ()=>{ const v = parseFloat(amt.value.replace(/\./g,"").replace(",",".")); it.amount = isNaN(v) ? "" : Math.round(Math.abs(v)*100)/100; });
+  const dt = h("input",{type:"date", id:"b_date"}); dt.value = it.date||""; dt.addEventListener("input", ()=>{ it.date = dt.value; });
+  const note = h("input",{type:"text", id:"b_note", placeholder: "z. B. Wocheneinkauf, Rechnung 2026-041", autocomplete:"off"}); note.value = it.note||""; note.addEventListener("input", ()=>{ it.note = note.value; });
+  const rep = h("select",{id:"b_repeat"}, Object.entries(REPEAT).map(([k,[l]])=>h("option",{value:k}, k==="keine"?"nein, einmalig":l))); rep.value = it.repeat||"keine";
+  const endBox = field("Dauerauftrag endet am", (()=>{ const e=h("input",{type:"date", id:"b_repeatEnd"}); e.value=it.repeatEnd||""; e.addEventListener("input",()=>{ it.repeatEnd=e.value; }); return e; })(), "leer = läuft weiter");
+  endBox.hidden = (it.repeat||"keine")==="keine";
+  rep.addEventListener("change", ()=>{ it.repeat = rep.value; endBox.hidden = rep.value==="keine"; });
+  const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
+  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent = existing.repeat && existing.repeat!=="keine" ? "Ganzen Dauerauftrag löschen?" : "Wirklich löschen?"; return; } Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  const form = h("form",{class:"sheet", role:"dialog", "aria-label":"Buchung", onsubmit:e=>{ e.preventDefault();
+      if (!(Number(it.amount) > 0)) { toast("Bitte einen Betrag eingeben"); amt.focus(); return; }
+      if (!it.date) { toast("Bitte ein Datum wählen"); return; }
+      if (!it.category) it.category = "Sonstiges";
+      delete it.example; Store.put(it); closeSheet(); toast(it.type==="einnahme" ? "Einnahme gespeichert" : "Ausgabe gespeichert"); }},
+    h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null, existing ? "Buchung" : "Neue Buchung"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    seg("Art", [["ausgabe","Ausgabe"],["einnahme","Einnahme"]], it.type, k=>{ it.type=k; it.category=""; fillCats(); }),
+    field("Betrag (€)", amt),
+    seg("Konto", ACCOUNTS.map(([k])=>[k, (accSettings(k).label||"").trim() || ({privat:"Privat",gemeinsam:"Gemeinsam",geschaeft:"Geschäft"})[k]]), it.account, k=>{ it.account=k; }),
+    h("div",{class:"grid2"}, field("Datum", dt), field("Kategorie", catSel)),
+    field("Beschreibung", note),
+    field("Wiederholen (Dauerauftrag)", rep), endBox,
+    existing && existing.repeat && existing.repeat!=="keine" ? h("small",{class:"sub"},"Änderungen gelten für alle Termine dieses Dauerauftrags. Für eine Änderung ab heute: Enddatum setzen und einen neuen Dauerauftrag anlegen.") : null,
+    h("div",{class:"btns"}, h("button",{class:"btn pri", type:"submit", style:"flex:1"}, "Speichern"), delBtn));
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, form);
+  document.body.append(scrim);
+  if (!existing) setTimeout(()=>amt.focus(), 50);
+}
+function openAccount(k){
+  closeSheet();
+  const it = Object.assign({}, accSettings(k));
+  const lbl = h("input",{type:"text", id:"a_label", placeholder: (ACCOUNTS.find(a=>a[0]===k)||[])[1]}); lbl.value = it.label||""; lbl.addEventListener("input",()=>{ it.label = lbl.value; });
+  const bal = h("input",{type:"text", id:"a_balance", inputmode:"decimal", placeholder:"z. B. 1.250,00 oder -80,00"}); bal.value = it.startBalance!==undefined && it.startBalance!=="" ? String(it.startBalance).replace(".",",") : "";
+  bal.addEventListener("input",()=>{ const v = parseFloat(bal.value.replace(/\./g,"").replace(",",".")); it.startBalance = isNaN(v) ? "" : Math.round(v*100)/100; });
+  const dt = h("input",{type:"date", id:"a_date"}); dt.value = it.startDate || iso(today()); it.startDate = dt.value; dt.addEventListener("input",()=>{ it.startDate = dt.value; });
+  const form = h("form",{class:"sheet", role:"dialog", "aria-label":"Konto", onsubmit:e=>{ e.preventDefault(); Store.put(it); closeSheet(); toast("Konto gespeichert"); }},
+    h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null, accName(k)), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    field("Name", lbl, "Zum Beispiel den Namen der Bank"),
+    h("div",{class:"grid2"}, field("Kontostand (€)", bal), field("am", dt)),
+    h("small",{class:"sub"}, "Buchungen ab diesem Tag werden zum Kontostand gerechnet. Trag hier ein, was dein Online-Banking am gewählten Tag morgens angezeigt hat."),
+    h("div",{class:"btns"}, h("button",{class:"btn pri", type:"submit", style:"flex:1"}, "Speichern")));
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, form);
+  document.body.append(scrim);
+}
+async function exportCsv(from, to, label){
+  const acc = finAcc;
+  const rows = occurrences(from, to, acc).sort((a,b)=>a.date-b.date);
+  const q = v => '"' + String(v==null?"":v).replace(/"/g,'""') + '"';
+  const num = n => n.toFixed(2).replace(".", ",");
+  const lines = [["Datum","Konto","Art","Kategorie","Beschreibung","Betrag (EUR)","Herkunft"].map(q).join(";")]
+    .concat(rows.map(o => [fmt(o.date), accName(o.account), o.amount>=0?"Einnahme":"Ausgabe", o.category, o.text, num(o.amount), o.kind==="vertrag"?"Vertrag":o.recurring?"Dauerauftrag":"Buchung"].map((v,i)=> i===5 ? v : q(v)).join(";")));
+  const inc = sum(rows.filter(o=>o.amount>0).map(o=>o.amount)), exp = sum(rows.filter(o=>o.amount<0).map(o=>o.amount));
+  lines.push("", [q("Summe Einnahmen"),"","","","",num(inc)].join(";"), [q("Summe Ausgaben"),"","","","",num(exp)].join(";"), [q("Ergebnis"),"","","","",num(inc+exp)].join(";"));
+  const csv = "﻿" + lines.join("\r\n");
+  const accPart = acc==="alle" ? "alle-konten" : acc;
+  const period = label==="jahr" ? String(from.getFullYear()) : from.getFullYear()+"-"+pad(from.getMonth()+1);
+  await shareText(csv, "lebensordner-"+accPart+"-"+period+".csv", "text/csv", "Buchungen "+period);
+}
+async function shareText(text, filename, mime, title){
+  const fs = P("Filesystem"), share = P("Share");
+  if (fs && share) {
+    try {
+      const w = await fs.writeFile({ path: filename, data: text, directory: "CACHE", encoding: "utf8" });
+      await share.share({ title, files: [w.uri], dialogTitle: "Speichern oder senden" });
+    } catch(e){ if (!/cancel/i.test(String(e && (e.message||e)))) toast("Teilen fehlgeschlagen: "+(e && e.message || e)); }
+    return;
+  }
+  const a = h("a",{ href: URL.createObjectURL(new Blob([text],{type:mime})), download: filename }); document.body.append(a); a.click(); a.remove();
+}
+
 /* ---------- render ---------- */
 function render(){
   renderTabs();
-  const names = { heute:"Heute", termine:"Termine", vertraege:"Verträge", notizen:"Notizen", mehr:"Mehr" };
+  const names = { heute:"Heute", termine:"Termine", vertraege:"Verträge", notizen:"Notizen", finanzen:"Finanzen", mehr:"Mehr" };
   $("#hTitle").textContent = names[tab];
   $("#hSub").textContent = tab==="heute" ? new Date().toLocaleDateString("de-DE",{weekday:"long", day:"numeric", month:"long"}) : "";
   const keepFocus = document.activeElement && document.activeElement.id;
   const view = $("#view"); view.textContent = "";
-  const parts = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, mehr:vMehr }[tab]();
+  const parts = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, finanzen:vFinanzen, mehr:vMehr }[tab]();
   parts.forEach(p => view.append(p));
   $("#fab").hidden = tab === "mehr";
   if (keepFocus) { const el = document.getElementById(keepFocus); if (el && el.focus && view.contains(el)) el.focus(); }
