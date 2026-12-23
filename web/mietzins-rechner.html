@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mietzins-Rechner MieWeG</title>
+<meta name="claude:search" content="Rechner für die Wertsicherung von Wohnungsmieten nach dem österreichischen Mieten-Wertsicherungsgesetz (MieWeG). Miete, Vertragsart und Indexmonat eingeben, die Seite zeigt live die zulässige Miete ab 1. April samt Rechenweg und Text zum Kopieren. Dunkles Kopfband mit Kennzahlen, darunter Eingaben und Rechenweg. Auch: Indexrechner, Mietpreisbremse, Mieterhöhung.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#fff,#0b2f3d);--line:light-dark(#b9dbe6,#1d4a5a);--mut:light-dark(#3d6170,#9cc3d1);--acc:#ff2e7e;--acc2:light-dark(#d0105c,#ff5c95);--band:#06222e;--bandink:#dff1f7}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:22px;margin:24px 0 10px}h3{font-size:17px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--band);color:var(--bandink);padding:22px 0 0}
+header p{margin:6px 0 20px;color:#9cc3d1;max-width:70ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:1px;background:#1d4a5a;border-top:1px solid #1d4a5a}
+.fig{background:var(--band);padding:14px 16px 16px}
+.fig b{display:block;font:600 clamp(22px,3vw,30px)/1.15 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.fig span{font-size:13px;color:#9cc3d1}
+.fig.hot b{color:var(--acc);font-size:clamp(30px,5vw,42px)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}.sp{flex:1}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc2);border-color:var(--acc2);color:light-dark(#fff,#06222e);font-weight:600}
+:is(button,input,select,textarea,a):focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;width:100%;min-height:44px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+textarea{min-height:260px;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 24px;align-items:start}
+.cls{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 12px;display:grid;gap:14px}
+.f{display:grid;gap:4px;font-weight:500;font-size:14px}
+.f small,.note{font-size:13px;font-weight:400;color:var(--mut);margin:0}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-variant-numeric:tabular-nums}
+.step b{white-space:nowrap}.step+.step{border-top:1px solid var(--line);padding-top:12px}
+.step .note{grid-column:1/-1}
+.warn{background:color-mix(in srgb,var(--acc) 14%,var(--card));border-radius:6px;padding:12px 14px;margin:0 0 12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--band);color:var(--bandink);border:1px solid #1d4a5a;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none}
+#toast.on{opacity:1}
+a{color:var(--acc2)}
+footer{padding-top:20px;padding-bottom:50px;font-size:13px;color:var(--mut)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap"><h1>Mietzins-Rechner</h1><p>Wertsicherung von Wohnungsmieten nach dem Mieten-Wertsicherungsgesetz (MieWeG)</p></div>
+ <div class="wrap"><div class="figs" id="figs" role="status"></div></div>
+</header>
+<main class="wrap">
+ <div class="bar"><span class="note" id="sample"></span><span class="sp"></span><button id="undo" hidden>Rückgängig</button><button id="neu">Neuer Fall</button><button id="copy" class="pri">Berechnung kopieren</button></div>
+ <div class="two">
+  <div>
+   <h2>Eingaben</h2>
+   <div class="cls">
+    <label class="f">Bezeichnung<input id="ref" placeholder="z. B. Top 4, Musterstraße 1 (optional)" autocomplete="off"></label>
+    <label class="f">Art der Miete<select id="scope"><option value="frei">Wohnung, Miete frei vereinbart</option><option value="geschuetzt">Wohnung mit gesetzlicher Mietzinsgrenze</option><option value="aus">Geschäftsraum, Ein-/Zweifamilienhaus, WGG</option></select><small>Gesetzliche Grenze: Richtwert, Kategorie oder angemessener Mietzins, vor allem im Altbau.</small></label>
+    <label class="f">Vertrag<select id="kind"><option value="alt">vor 2026, schon einmal angepasst</option><option value="alt0">vor 2026, noch nie angepasst</option><option value="neu">ab 1.1.2026 geschlossen</option></select></label>
+    <div class="f"><span id="whenL"></span><div class="pair"><select id="month" aria-label="Monat"></select><input id="year" inputmode="numeric" placeholder="Jahr" aria-label="Jahr" autocomplete="off"></div><small id="whenH"></small></div>
+    <label class="f">Miete (€ im Monat)<input id="base" inputmode="decimal" autocomplete="off"><small id="baseH"></small></label>
+    <label class="f">Anpassung zum<select id="target"></select></label>
+   </div>
+   <div class="cls">
+    <label class="f">Wertsicherung im Vertrag<select id="mode"><option value="mieweg">nach MieWeG (oder nur Obergrenze)</option><option value="index">Indexklausel, z. B. VPI mit Schwellenwert</option><option value="amount">anderer Betrag, z. B. Staffelmiete</option></select></label>
+    <div id="xIndex" style="display:grid;gap:14px">
+     <div class="pair"><label class="f">Indexwert alt<input id="oldIndex" inputmode="decimal" autocomplete="off"></label><label class="f">Indexwert neu<input id="newIndex" inputmode="decimal" autocomplete="off"></label></div>
+     <p class="note">Beide Werte aus derselben Indexreihe. „Alt“ ist der Wert der letzten Anpassung, „neu“ jener, den die Klausel für die nächste heranzieht.</p>
+     <label class="f">Schwellenwert (%)<input id="threshold" inputmode="decimal" autocomplete="off"><small>Angepasst wird, sobald dieser Wert erreicht ist. 0 = ohne Schwelle.</small></label>
+    </div>
+    <label class="f" id="xAmount">Vertraglich erhöhte Miete (€)<input id="amount" inputmode="decimal" autocomplete="off"></label>
+    <label class="f" id="xDue">Vertragliche Erhöhung ab<input id="due" type="date"><small>Tritt sie erst nach dem 1. April ein, gilt sie erst ab dem nächsten 1. April.</small></label>
+   </div>
+  </div>
+  <div>
+   <h2>Rechenweg</h2>
+   <div id="out"></div>
+   <div id="vpiBox"><h2>VPI 2020, Jahresdurchschnitte</h2>
+   <div class="cls"><div class="pair" id="vpi"></div><p class="note">Alle Werte müssen auf der Basis VPI 2020 stehen. Der neue VPI 2025 (2025 = 100) passt nicht dazu. Den Durchschnitt eines Jahres veröffentlicht Statistik Austria im folgenden Jänner.</p></div></div>
+   <div id="manual" class="cls" hidden><label class="f">Text markieren und kopieren<textarea id="txt-o" readonly></textarea></label></div>
+  </div>
+ </div>
+</main>
+<footer class="wrap">Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025 (<a href="https://ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20013068">Gesetzestext im RIS</a>). Der Rechner prüft weder, ob die Klausel im Vertrag wirksam ist, noch den nach MRG zulässigen Hauptmietzins (§ 16 Abs. 9 MRG). Er ersetzt keine Rechtsberatung. Eingaben bleiben nur in diesem Browser gespeichert.</footer>
+<div id="toast" role="status"></div>
+<script src="mieweg.js"></script>
+<script>
+{
+const M = window.MieWeG, $ = i => document.getElementById(i), KEY = 'mieweg-rechner-v1';
+const TEXT = ['ref','scope','kind','month','year','base','target','mode','oldIndex','newIndex','threshold','amount','due'];
+const MON = ['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const LEER = { ref:'', scope:'frei', kind:'alt', month:'', year:'', base:'', target:'2026', mode:'mieweg', oldIndex:'', newIndex:'', threshold:'5', amount:'', due:'', vpi:{}, sample:false };
+const BSP = { ...LEER, month:'9', year:'2024', base:'1.000,00', sample:true };
+let S, prev = null, copyText = '', vpiKey = '';
+const nf = (n, a, b) => n.toLocaleString('de-AT', { minimumFractionDigits:a, maximumFractionDigits:b });
+const eur = n => '€ ' + nf(n, 2, 2).replace(/\s/g, '.');
+const dez = n => nf(n, 0, 3);
+const pct = n => (n < 0 ? '−' : '') + nf(Math.abs(n), 2, 3) + ' %';
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+/* „1.000“ ist bei Beträgen tausend, bei Indexwerten ist ein einzelner Punkt das Dezimalzeichen */
+const zahl = (t, geld) => {
+  t = String(t).replace(/[€%\s]/g, '');
+  if (t.includes(',') || (geld && /^\d{1,3}(\.\d{3})+$/.test(t))) t = t.replace(/\./g, '').replace(',', '.');
+  return /^\d+(\.\d*)?$/.test(t) ? Number(t) : NaN;
+};
+const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2200); };
+
+function drawVpi(){
+  const j = Number(S.year), t = Number(S.target), ok = j >= 1990 && j < t && S.scope !== 'aus', key = ok ? j + '-' + t : '';
+  $('vpiBox').hidden = !ok;
+  if (key === vpiKey) return; // sonst verliert das Eingabefeld den Fokus
+  vpiKey = key;
+  let s = '';
+  if (ok) for (let y = j - 1; y < t; y++) s += `<label class="f">${y}<input id="vpi-${y}" data-y="${y}" inputmode="decimal" autocomplete="off" placeholder="fehlt" value="${esc(S.vpi[y] ?? (M.VPI[y] ? dez(M.VPI[y]) : ''))}"></label>`;
+  $('vpi').innerHTML = s;
+}
+function rechne(){
+  if (S.scope === 'aus') return { msg:'Das MieWeG begrenzt diese Miete nicht. Es gilt die vertragliche Klausel, bei gemeinnützigen Wohnungen das WGG.' };
+  const i = { base:zahl(S.base, 1), year:Number(S.year), month:Number(S.month), target:Number(S.target), restricted:S.scope === 'geschuetzt', mode:S.mode, vpi:{ ...M.VPI },
+    oldIndex:zahl(S.oldIndex), newIndex:zahl(S.newIndex), threshold:S.threshold.trim() ? zahl(S.threshold) : 0, amount:zahl(S.amount, 1), due:S.due };
+  for (const y in S.vpi) i.vpi[y] = zahl(S.vpi[y]);
+  if (!(i.base > 0) || !i.month || !(Number.isInteger(i.year) && i.year >= 1990)) return { msg:'Gib Miete, Monat und Jahr ein, dann erscheint hier der Rechenweg.' };
+  if (S.kind === 'neu' && i.year < 2026) return { msg:'Der Abschluss liegt vor 2026. Wähle die passende Vertragsart.' };
+  if (S.kind !== 'neu' && i.year > 2025) return { msg:S.kind === 'alt' ? 'Hier zählt die letzte Anpassung vor 2026. Gib deren Indexmonat ein.' : 'Der Abschluss liegt nicht vor 2026. Wähle „ab 1.1.2026 geschlossen“.' };
+  if (S.mode === 'index' && !(i.oldIndex > 0 && i.newIndex > 0)) return { msg:'Es fehlen noch die beiden Indexwerte aus dem Vertrag.' };
+  if (S.mode === 'index' && !(i.threshold >= 0)) return { msg:'Der Schwellenwert ist keine gültige Zahl.' };
+  if (S.mode === 'amount' && !(i.amount > 0)) return { msg:'Es fehlt noch die vertraglich erhöhte Miete.' };
+  if (S.mode !== 'mieweg' && !i.due) return { msg:'Es fehlt noch der Tag, ab dem die Erhöhung laut Vertrag gilt.' };
+  const r = M.calculate(i);
+  if (r.error === 'early') return { msg:`Die erste Anpassung ist am 1. April ${r.first} möglich. Bis dahin bleibt die Miete bei ${eur(i.base)}.` };
+  if (r.error === 'vpi') return { msg:`Es fehlt der VPI-Jahresdurchschnitt für ${r.missing.join(', ')}. Trage ihn unten ein.` };
+  const odd = r.max.rows.flatMap(x => x.steps).find(s => Math.abs(s.raw) > 12);
+  if (odd) return { msg:`Der VPI ändert sich ${odd.year} um ${pct(odd.raw)}. Das ist unplausibel, prüfe bitte, ob alle Werte auf der Basis VPI 2020 stehen.` };
+  return { i, r };
+}
+const weg = s => { const p = [`VPI ${s.year}: ${pct(s.raw)}`]; if (s.damped !== s.raw) p.push('über 3 % nur zur Hälfte: ' + pct(s.damped)); if (s.capped !== s.damped) p.push('Höchstsatz: ' + pct(s.capped)); if (s.months !== 12) p.push(`${s.months}/12: ${pct(s.rate)}`); return p.join(' → '); };
+
+function draw(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  const alt = S.kind === 'alt';
+  $('whenL').textContent = alt ? 'Indexmonat der letzten Anpassung' : 'Vertragsabschluss';
+  $('whenH').textContent = alt ? 'Der Monat, dessen Indexwert für die letzte Anpassung vor 2026 herangezogen wurde, nicht der Monat der Vorschreibung.' : 'Es zählt die Unterschrift, nicht der Mietbeginn.';
+  $('baseH').textContent = alt ? 'Betrag nach der letzten Anpassung vor 2026. Spätere Erhöhungen rechnet der Rechner selbst ein.' : 'Vereinbarter Betrag bei Vertragsabschluss, ohne Betriebskosten und Umsatzsteuer.';
+  $('xIndex').style.display = S.mode === 'index' ? 'grid' : 'none'; $('xAmount').hidden = S.mode !== 'amount'; $('xDue').hidden = S.mode === 'mieweg';
+  $('sample').textContent = S.sample ? 'Beispieldaten – „Neuer Fall“ leert die Maske.' : '';
+  $('undo').hidden = !prev; $('manual').hidden = true;
+  drawVpi();
+  const { msg, i, r } = rechne(), F = (l, v, hot) => `<div class="fig${hot ? ' hot' : ''}"><span>${l}</span><b>${v}</b></div>`;
+  $('copy').disabled = !!msg; $('copy').style.opacity = msg ? .5 : 1;
+  if (msg) { $('figs').innerHTML = F('Höchstens ab 1. April ' + esc(S.target), '–', 1); $('out').innerHTML = `<div class="warn">${esc(msg)}</div>`; copyText = ''; return; }
+  const c = r.contract, d = r.rent - i.base, dz = Math.abs(d) < .005 ? 0 : d;
+  $('figs').innerHTML = F('Höchstens ab 1. April ' + i.target, eur(r.rent), 1) + F('Änderung im Monat', (dz < 0 ? '− ' : dz ? '+ ' : '') + eur(Math.abs(dz))) + F('Änderung in Prozent', pct(dz / i.base * 100)) + (c ? F('Laut Vertrag', eur(c.rent)) + F('Obergrenze MieWeG', eur(r.max.rent)) : '');
+  const why = !c ? '' : c.reason === 'later' ? `Die vertragliche Erhöhung tritt erst nach dem 1. April ${i.target} ein. Sie wirkt frühestens am 1. April ${i.target + 1}.` : c.reason === 'threshold' ? `Der Index hat sich um ${pct(c.change)} verändert. Der Schwellenwert ist noch nicht erreicht, der Vertrag sieht keine Anpassung vor.` : r.limited ? 'Der Vertrag ergäbe mehr, das MieWeG begrenzt die Erhöhung.' : 'Der Vertrag bleibt innerhalb der Obergrenze, es gilt der vertragliche Betrag.';
+  const add = x => x.added !== x.to ? `Mehrere Jahre werden hier multipliziert. Manche Fachbeiträge addieren die Prozentsätze, das ergäbe ${eur(x.added)}.` : '';
+  $('out').innerHTML = (why ? `<div class="cls"><h3>Vertrag und Obergrenze</h3><p style="margin:0">${why}</p></div>` : '') +
+    '<div class="cls"><h3>Obergrenze nach § 1 MieWeG</h3>' + r.max.rows.map(x => `<div class="step"><b>1. April ${x.april}</b><b>${eur(x.to)}</b><span class="note">ausgehend von ${eur(x.from)}</span>${x.steps.map(s => `<span style="grid-column:1/-1">${weg(s)}</span>`).join('')}${add(x) ? `<span class="note">${add(x)}</span>` : ''}</div>`).join('') + '</div>';
+  copyText = [`Wertsicherung nach dem MieWeG${S.ref.trim() ? ' – ' + S.ref.trim() : ''}`, '',
+    `Ausgangsmiete: ${eur(i.base)}`, `${alt ? 'Indexmonat der letzten Anpassung' : 'Vertragsabschluss'}: ${MON[i.month - 1]} ${i.year}`, `Mietzinsgrenze nach MRG: ${i.restricted ? 'ja (§ 1 Abs. 3 MieWeG)' : 'nein'}`, '',
+    ...r.max.rows.flatMap(x => [`1. April ${x.april}: ${eur(x.from)} → ${eur(x.to)}`, ...x.steps.map(s => '  ' + weg(s))]),
+    ...(c ? ['', `Laut Vertrag: ${eur(c.rent)}`, `Obergrenze MieWeG: ${eur(r.max.rent)}`, why] : []), '', `Höchstzulässige Miete ab 1. April ${i.target}: ${eur(r.rent)}`,
+    'Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025; VPI 2020, Jahresdurchschnitte'].join('\n');
+}
+function fill(){ TEXT.forEach(k => $(k).value = S[k]); vpiKey = ''; draw(); }
+function start(d){
+  $('month').innerHTML = '<option value="">Monat</option>' + MON.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  let s = d && d.S; try { s = s || JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  S = { ...(s ? LEER : BSP), ...s, vpi:{ ...(s && s.vpi) } };
+  const max = Math.max(2027, new Date().getFullYear() + 1);
+  if (!(S.target >= 2026 && S.target <= max)) S.target = '2026';
+  for (let y = 2026; y <= max; y++) $('target').add(new Option('1. April ' + y, y));
+  fill();
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.y) { if (t.value.trim()) S.vpi[t.dataset.y] = t.value; else delete S.vpi[t.dataset.y]; }
+    else if (TEXT.includes(t.id)) S[t.id] = t.value; else return;
+    S.sample = false; draw();
+  });
+  /* eingetragene VPI-Werte bleiben beim neuen Fall erhalten */
+  $('neu').onclick = () => { prev = JSON.stringify(S); S = { ...LEER, vpi:S.vpi }; fill(); $('base').focus(); };
+  $('undo').onclick = () => { S = JSON.parse(prev); prev = null; fill(); };
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(copyText); toast('Berechnung kopiert'); } catch (e) { $('manual').hidden = false; $('txt-o').value = copyText; $('txt-o').focus(); $('txt-o').select(); } };
+}
+window.claude?.hot?.snapshot(() => ({ S }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
