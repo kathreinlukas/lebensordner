@@ -1,5 +1,5 @@
-Neu: Hauskosten im Überblick. In den Finanzen gibt es jetzt „Haus“. Dort siehst du, was dein Haus im Monat, im Quartal oder im Jahr kostet, aufgeteilt nach Kostenart wie Kredit, Strom, Grundsteuer oder Versicherung.
+Neu: Termine in eigenen Farben. Beim Eintragen oder Ändern eines Termins wählst du unter „Farbe“ eine von neun Farben. Sie erscheint in „Heute“, in „Termine“ und, im Design „Ruhig“, auch als Punkt in der Wochenleiste.
 
-Darunter stehen alle regelmäßigen Hauskosten getrennt danach, ob sie monatlich, vierteljährlich, halbjährlich oder jährlich anfallen, mit der nächsten Zahlung und der Summe pro Monat, Quartal und Jahr.
+Termine aus dem Google Kalender übernehmen die Farbe, die sie dort haben. Du kannst sie hier auch umfärben; das gilt dann nur in dieser App. Bei Serien gilt die Farbe für alle Termine der Serie.
 
-So startest du: Finanzen, „Haus“, „Ausgaben zuordnen“. Dort wählst du bei deinen Verträgen und Daueraufträgen die Kostenart. Neue Ausgaben ordnest du gleich beim Eintragen zu.
+So startest du: einen Termin antippen, eine Farbe wählen, speichern. Termine ohne eigene Farbe bleiben blau.

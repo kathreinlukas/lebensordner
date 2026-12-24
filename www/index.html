@@ -26,6 +26,20 @@ body{--c:var(--fg);--o:var(--bg);--accent:var(--fg);--acc-bg:var(--sunk);--mid:v
 .a-notizen{--c:var(--n-c);--o:var(--n-o);--accent:var(--n-x);--acc-bg:var(--n-bg);--mid:var(--n-mid)}
 .a-finanzen{--c:var(--f-c);--o:var(--f-o);--accent:var(--f-x);--acc-bg:var(--f-bg);--mid:var(--f-mid)}
 .a-heute{--c:var(--fg);--o:var(--bg);--accent:var(--fg);--acc-bg:var(--sunk);--mid:var(--sunk)}
+/* Farbe eines einzelnen Termins (.tc .tc-…) übersteuert die Bereichsfarbe: --l auf hellem, --d auf dunklem Grund, --f Fläche im Design „Farbig“ mit Schrift --fo */
+.tc-tuerkis{--l:#006d78;--l-bg:#e0edef;--d:#5fcbd8;--d-bg:#1f2e35;--f:#007a87;--fo:#ffffff}
+.tc-gruen{--l:#2a7334;--l-bg:#e5eee7;--d:#7acb80;--d-bg:#232e28;--f:#27803a;--fo:#ffffff}
+.tc-gelb{--l:#7a5c00;--l-bg:#fff0b8;--d:#f2cf4a;--d-bg:#342f21;--f:#ffcf33;--fo:#241900}
+.tc-orange{--l:#a84000;--l-bg:#f5e8e0;--d:#ffa066;--d-bg:#362825;--f:#c24a00;--fo:#ffffff}
+.tc-rot{--l:#b82a24;--l-bg:#f6e5e5;--d:#ff8f85;--d-bg:#362629;--f:#cf2420;--fo:#ffffff}
+.tc-pink{--l:#b0226a;--l-bg:#f6e4ed;--d:#ff94c4;--d-bg:#362732;--f:#c72879;--fo:#ffffff}
+.tc-violett{--l:#6b3fb5;--l-bg:#ede8f6;--d:#bda2f7;--d-bg:#2d2939;--f:#6d3fd1;--fo:#ffffff}
+.tc-grau{--l:#565f66;--l-bg:#ebeced;--d:#b4bcc2;--d-bg:#2b2c32;--f:#5a636b;--fo:#ffffff}
+.tc{--accent:var(--l);--acc-bg:var(--l-bg)}
+@media (prefers-color-scheme:dark){.tc{--accent:var(--d);--acc-bg:var(--d-bg)}}
+[data-design="ruhig"] .tc{--c:var(--accent);--o:var(--bg)}
+@media (prefers-color-scheme:light){[data-design="ruhig"] .tc-gelb{--c:#ebb800;--o:#241900}} /* sonst sähe Gelb als Fläche braun aus */
+[data-design="farbig"] .tc{--c:var(--f);--o:var(--fo)}
 :root[data-design="ruhig"]{--f-body:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--f-display:var(--f-body);--w-big:300;--w-head:600}
 :root[data-design="farbig"]{--f-body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--f-display:"Gabarito",var(--f-body);--w-big:700;--w-head:700}
 
@@ -62,7 +76,8 @@ section{display:flex;flex-direction:column;gap:10px}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
 .week div{padding:8px 0;border-radius:12px;font-size:.88rem}
 .week b{display:block;font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums}
-.week i{display:block;width:7px;height:7px;border-radius:50%;margin:4px auto 0}
+.week span{display:flex;justify-content:center;gap:3px;height:7px;margin-top:4px}
+.week i{width:7px;height:7px;border-radius:50%}
 
 /* Das Wichtigste */
 .hero strong{display:block;font-family:var(--f-display);overflow-wrap:break-word}
@@ -133,6 +148,12 @@ textarea{min-height:90px;resize:vertical}
 .btn.danger{background:var(--crit-bg);color:var(--crit)}
 .btn.sm{min-height:44px;padding:8px 14px;font-size:.94rem}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
+
+.colors{display:grid;grid-template-columns:repeat(9,minmax(0,1fr))}
+.colors button{border:0;background:none;padding:0;height:44px;display:grid;place-items:center}
+.colors i{width:28px;height:28px;border-radius:50%;background:var(--c);color:var(--o);display:grid;place-items:center}
+.colors svg{width:16px;height:16px}
+.colors button[aria-pressed="true"] i{outline:2px solid var(--fg);outline-offset:2px}
 
 /* Reiter unten */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);padding-left:var(--sal);padding-right:var(--sar)}
@@ -221,7 +242,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 [data-design="ruhig"] .line::before{content:"";position:absolute;left:69px;top:26px;bottom:26px;width:1px;background:var(--line)}
 [data-design="ruhig"] .ev time{color:var(--muted)}
 [data-design="ruhig"] .week .today{background:var(--sunk)}
-[data-design="ruhig"] .week .has i{background:var(--c)}
+[data-design="ruhig"] .week i{background:var(--c)}
 [data-design="ruhig"] .list .row,[data-design="ruhig"] .contract{border-bottom:1px solid var(--line)}
 [data-design="ruhig"] .list .row:last-child,[data-design="ruhig"] .contract:last-child{border-bottom:0}
 [data-design="ruhig"] nav.tabs{border-top:1px solid var(--line)}
@@ -250,7 +271,8 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 [data-design="farbig"] header.top .chip{background:var(--mid);color:var(--o)}
 [data-design="farbig"] header.top .chip[aria-pressed="true"]{background:var(--o);color:var(--c)}
 [data-design="farbig"] .week .today{background:var(--o);color:var(--c)}
-[data-design="farbig"] .week .has i{background:currentColor}
+[data-design="farbig"] .week i{background:currentColor}
+[data-design="farbig"] .week i + i{display:none}
 [data-design="farbig"] .line,[data-design="farbig"] main .list,[data-design="farbig"] .stack,[data-design="farbig"] .sheet .list{gap:8px}
 [data-design="farbig"] .ev{background:var(--acc-bg);border-radius:18px;padding:5px 12px 5px 14px}
 [data-design="farbig"] .ev time{font-weight:600;width:52px}
@@ -552,15 +574,15 @@ function contractCalLink(c, info){
 const CAL_KEY = "lebensordner.gcal.v1";
 const calKey = c => c.account+"|"+c.owner; // bleibt gleich, auch wenn Android den Kalender neu anlegt
 const Cal = {
-  cfg: { on:false, target:null, shown:[], tasks:true, contracts:true }, links: {},
+  cfg: { on:false, target:null, shown:[], tasks:true, contracts:true }, links: {}, colors: {}, // colors: in der App gewählte Farben für Termine, die nur in Google stehen
   calendars: [], events: [], held: [], error: null, last: null, waiting: 0, busy: false, again: false, _t: null,
   bridge(){ return P("DeviceCalendar"); },
   async load(){
     const pref = P("Preferences"); if (!pref || !this.bridge()) return;
-    try { const d = JSON.parse((await pref.get({ key: CAL_KEY })).value || "{}"); Object.assign(this.cfg, d.cfg); this.links = d.links || {}; }
+    try { const d = JSON.parse((await pref.get({ key: CAL_KEY })).value || "{}"); Object.assign(this.cfg, d.cfg); this.links = d.links || {}; this.colors = d.colors || {}; }
     catch(e){ this.cfg.on = false; }
   },
-  async save(){ const pref = P("Preferences"); if (pref) await pref.set({ key: CAL_KEY, value: JSON.stringify({ cfg:this.cfg, links:this.links }) }); },
+  async save(){ const pref = P("Preferences"); if (pref) await pref.set({ key: CAL_KEY, value: JSON.stringify({ cfg:this.cfg, links:this.links, colors:this.colors }) }); },
   google(){ return this.calendars.filter(c => c.accountType==="com.google"); },
   choices(){ return this.google().filter(c => c.writable && c.synced); },
   target(){ return this.google().find(c => calKey(c)===this.cfg.target); },
@@ -632,6 +654,8 @@ const Cal = {
     else if (serie) toast("„"+(serie.x.title||"Termin")+"“ ist in Google jetzt ein Serientermin und kommt von dort.");
     if (this.again) this.soon();
   },
+  colorOf(g){ return this.colors[g.series] ?? Kalender.colorName(g.color); },
+  async setColor(g, k){ this.colors[g.series] = k; await this.save(); render(); },
   async saveEvent(g, it){
     const v = Kalender.fromTermin(it), keys = ["title","location","note","date","time","dur"].filter(k => v[k] !== g[k]);
     if (keys.length) { const r = await this.bridge().updateEvent({ id:g.ev, ...Kalender.toEvent(v, keys) }); if (!r.ok) throw new Error("Der Termin ist in Google nicht mehr vorhanden."); }
@@ -684,11 +708,25 @@ function renderTabs(){
 }
 
 /* ---------- row builders ---------- */
+const COLORS = [["","Blau"],["tuerkis","Türkis"],["gruen","Grün"],["gelb","Gelb"],["orange","Orange"],["rot","Rot"],["pink","Pink"],["violett","Violett"],["grau","Grau"]];
+// Klassen für die Farbe eines Termins; Blau ist die Farbe des Bereichs und braucht keine
+const colorCls = c => c && COLORS.some(x=>x[0]===c) ? " tc tc-"+c : "";
+function colorField(value, onchange){
+  const label = h("span"), box = h("div",{class:"colors", role:"group", "aria-label":"Farbe"});
+  const draw = () => {
+    label.textContent = "Farbe: "+(COLORS.find(x=>x[0]===value)||COLORS[0])[1];
+    [...box.children].forEach((b,n) => { const on = COLORS[n][0]===value; b.setAttribute("aria-pressed", String(on)); b.firstChild.innerHTML = on ? ICON.check : ""; });
+  };
+  COLORS.forEach(([k,l]) => box.append(h("button",{type:"button", class:"a-termine"+colorCls(k), "aria-label":l, onclick:()=>{ value = k; draw(); onchange(k); }}, h("i"))));
+  if (!colorCls(value)) value = "";
+  draw();
+  return h("div",{class:"field"}, label, box);
+}
 function dateBox(d, cls){ return h("div",{class:"datebox "+(cls||"")}, h("b",null,d.getDate()), h("i",null,MO[d.getMonth()])); }
 function terminRow(t){
   const d = parse(t.date);
   const meta = [WD[d.getDay()]+", "+fmt(d), t.time ? t.time+(t.endTime?"–"+t.endTime:"")+" Uhr" : "ganztägig", t.location].filter(Boolean).join(", ");
-  return h("button",{class:"row", onclick:()=>openForm("termin", t)}, dateBox(d), h("div",{class:"main"}, h("span",{class:"t"}, t.title||"Termin"), h("span",{class:"m"}, meta)), h("span",{class:"pill"}, rel(diffDays(today(), d))));
+  return h("button",{class:"row"+colorCls(t.color), onclick:()=>openForm("termin", t)}, dateBox(d), h("div",{class:"main"}, h("span",{class:"t"}, t.title||"Termin"), h("span",{class:"m"}, meta)), h("span",{class:"pill"}, rel(diffDays(today(), d))));
 }
 function noteRow(n){
   const isTask = n.type === "aufgabe" || n.type === "erinnerung";
@@ -733,13 +771,13 @@ function terminEntry(v, src, open){
   const t = today(), start = parse(v.date), last = Kalender.lastDay(v), running = start < t;
   if (running && (v.time ? Kalender.span(v).end <= Date.now() : last < iso(t))) return null;
   const till = v.dur > 1440 ? "bis "+WD[parse(last).getDay()]+", "+fmt(parse(last)) : v.time ? (src.endTime ? "bis "+src.endTime+" Uhr" : null) : "ganztägig";
-  return { area:"termine", src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location].filter(Boolean).join(", "), open };
+  return { area:"termine", color:src.color, src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location].filter(Boolean).join(", "), open };
 }
 // Einheitliche Einträge für Zeitleiste und „Das Wichtigste“: Bereich, Tag, Uhrzeit, Titel, Zusatz
 function planEntries(){
   const t = today(), out = [];
   Store.all("termin").forEach(x => { if (parse(x.date)) { const e = terminEntry(Kalender.fromTermin(x), x, ()=>openForm("termin", x)); if (e) out.push(e); } });
-  Cal.events.forEach(g => { const x = Kalender.applyTermin({ kind:"termin", endTime:"-", title:g.title, location:g.location, note:g.note }, g, ["date"]); const e = terminEntry(g, x, ()=>openGoogle(g, x)); if (e) out.push(Object.assign(e, { google:g })); });
+  Cal.events.forEach(g => { const x = Kalender.applyTermin({ kind:"termin", endTime:"-", title:g.title, location:g.location, note:g.note, color:Cal.colorOf(g) }, g, ["date"]); const e = terminEntry(g, x, ()=>openGoogle(g, x)); if (e) out.push(Object.assign(e, { google:g })); });
   Store.all("notiz").forEach(n => {
     const d = parse(n.due); if (!isTaskNote(n) || !d || (n.done && d < t)) return;
     const late = d < t;
@@ -760,7 +798,7 @@ function mostImportant(entries){
 }
 function evRow(e){
   const done = !!(e.task && e.task.done);
-  return h("div",{class:"ev a-"+e.area+(done?" done":"")}, h("time",null, e.time),
+  return h("div",{class:"ev a-"+e.area+colorCls(e.color)+(done?" done":"")}, h("time",null, e.time),
     h("span",{class:"ico", html:ICON[e.area]}),
     h("button",{class:"open", type:"button", onclick:e.open}, h("span",{class:"t"}, e.title), h("span",{class:"m"+(e.late?" late":"")}, [e.meta, e.google ? "Google" : null, e.src.example ? "Beispiel" : null].filter(Boolean).join(", "))),
     e.task ? h("button",{class:"check"+(done?" on":""), type:"button", "aria-label":(done?"Als offen markieren: ":"Erledigt: ")+e.title, onclick:()=>setDone(e.task)}, h("i",{html: done?ICON.check:""})) : null);
@@ -805,7 +843,7 @@ function vHeute(){
   out.push(...dayGroups(rest.filter(e=>e.d>t && diffDays(t,e.d)<=7)));
   const later = rest.filter(e=>diffDays(t,e.d)>7), appts = later.filter(e=>e.area==="termine" && !(e.google && e.google.recurring)).slice(0,3);
   const far = later.filter(e=>appts.includes(e) || (e.area==="vertraege" && e.days<=60));
-  if (far.length) out.push(h("section",null, h("h2",null,"Später"), h("div",{class:"list"}, far.map(e => h("button",{class:"row a-"+e.area, type:"button", onclick:e.open}, dateBox(e.d),
+  if (far.length) out.push(h("section",null, h("h2",null,"Später"), h("div",{class:"list"}, far.map(e => h("button",{class:"row a-"+e.area+colorCls(e.color), type:"button", onclick:e.open}, dateBox(e.d),
     h("div",{class:"main"}, h("span",{class:"t"}, e.title), h("span",{class:"m"}, e.area==="vertraege" ? "Kündigen bis "+fmt(e.d) : WD[e.d.getDay()]+", "+fmt(e.d)+(e.time ? ", "+e.time+" Uhr" : ""))),
     h("span",{class:"pill "+(e.area==="vertraege" ? urgency(e.days) : "")}, rel(diffDays(t,e.d))))))));
 
@@ -813,7 +851,7 @@ function vHeute(){
   if (!lb || Date.now()-lb > 30*86400000) out.push(h("div",{class:"card"},
     h("p",null, h("b",null, lb ? "Letzte Sicherungsdatei vor "+Math.floor((Date.now()-lb)/86400000)+" Tagen." : "Noch keine Sicherungsdatei in Drive."), h("span",{class:"sub"}," Die automatische Android-Sicherung läuft zusätzlich.")),
     h("div",{class:"btns"}, h("button",{class:"btn sm", onclick:()=>go("mehr")}, "Jetzt sichern"))));
-  return { lead:heroBox(top), area: top ? top.area : "heute", body:out };
+  return { lead:heroBox(top), area: top ? top.area : "heute", color: top && top.color, body:out };
 }
 function welcome(){
   return h("div",{class:"empty"},
@@ -828,8 +866,8 @@ function vTermine(){
   const far = list.filter(e=>e.google && diffDays(t,e.d)>30);
   const out = [];
   if (!list.length) out.push(h("div",{class:"empty"}, h("b",null,"Keine anstehenden Termine."), "Tippe auf das Plus, um einen Termin einzutragen."+(Cal.bridge() && !Cal.cfg.on ? " Deinen Google Kalender verbindest du in den Einstellungen (Zahnrad)." : "")));
-  const week = h("div",{class:"week"}, [0,1,2,3,4,5,6].map(n => { const d = addDays(t,n), k = iso(d), c = list.filter(e=>iso(e.d)===k || (e.first<=k && k<=e.last)).length;
-    return h("div",{class:(n?"":"today")+(c?" has":""), "aria-label": dayName(d)+": "+(c===1 ? "1 Termin" : c+" Termine")}, WD[d.getDay()], h("b",null,d.getDate()), h("i")); }));
+  const week = h("div",{class:"week"}, [0,1,2,3,4,5,6].map(n => { const d = addDays(t,n), k = iso(d), on = list.filter(e=>iso(e.d)===k || (e.first<=k && k<=e.last)), c = on.length;
+    return h("div",{class: n ? null : "today", "aria-label": dayName(d)+": "+(c===1 ? "1 Termin" : c+" Termine")}, WD[d.getDay()], h("b",null,d.getDate()), h("span",null, [...new Set(on.map(e=>colorCls(e.color)))].slice(0,3).map(x=>h("i",{class:"a-termine"+x})))); }));
   out.push(...dayGroups(showFar ? list : list.filter(e=>!far.includes(e))));
   if (far.length) out.push(h("button",{class:"btn ghost sm", onclick:()=>{ showFar=!showFar; render(); }}, showFar ? "Spätere Google-Termine ausblenden" : "Spätere Google-Termine zeigen ("+far.length+")"));
   if (past.length) {
@@ -965,6 +1003,7 @@ function openGoogle(g, x){
     h("div",{class:"sec-h"}, h("h2",null, g.title), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
     h("p",{style:"margin:0"}, WD[d.getDay()]+", "+when, g.location ? h("br") : null, g.location),
     g.note ? h("p",{class:"note-body", style:"margin:0"}, g.note) : null,
+    colorField(x.color, k => Cal.setColor(g, k)),
     h("p",{class:"sub", style:"margin:0"}, "Aus „"+Cal.nameOf(g.cal)+"“. "+(g.recurring ? "Serientermine änderst du in Google Kalender." : "Diesen Termin änderst du in Google Kalender.")),
     h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:()=>{ closeSheet(); Cal.open(g.ev, s.begin, s.end); }}, "In Google Kalender öffnen"))));
   document.body.append(scrim);
@@ -983,6 +1022,7 @@ function openForm(kind, existing, google){
   if (kind==="termin"){
     body.push(field("Was?", inp("title","text",{placeholder:"z. B. Zahnarzt", autocomplete:"off"})));
     body.push(h("div",{class:"grid2"}, field("Datum", inp("date","date")), field("Beginn", inp("time","time"), "leer = ganztägig")));
+    body.push(colorField(it.color||"", k=>{ it.color = k; }));
     body.push(more(existing, h("div",{class:"grid2"}, field("Ende", inp("endTime","time")), field("Ort", inp("location","text",{placeholder:"optional"}))),
       google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"),
       field("Notiz", inp("note","textarea",{placeholder:"Unterlagen mitnehmen …"}))));
@@ -1075,7 +1115,7 @@ function openForm(kind, existing, google){
   }
   function save(close=true){
     if (kind==="termin" && !it.date) { toast("Bitte ein Datum wählen"); return false; }
-    if (google) { toGoogle(() => Cal.saveEvent(google, it), "In Google gespeichert"); return true; }
+    if (google) { toGoogle(async () => { await Cal.saveEvent(google, it); if (it.color !== existing.color) await Cal.setColor(google, it.color); }, "In Google gespeichert"); return true; }
     if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
     if (kind==="notiz" && !(it.title||"").trim() && !(it.body||"").trim()) { toast("Bitte etwas eintragen"); return false; }
     delete it.example;
@@ -1549,10 +1589,10 @@ function openMieweg(){
 function render(){
   renderTabs();
   const keepFocus = document.activeElement && document.activeElement.id;
-  const { lead, area, body } = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, finanzen:vFinanzen, mehr:vMehr }[tab]();
+  const { lead, area, color, body } = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, finanzen:vFinanzen, mehr:vMehr }[tab]();
   const title = tab==="heute" ? [new Date().toLocaleDateString("de-DE",{weekday:"long"})+", ", h("span",null, new Date().toLocaleDateString("de-DE",{day:"numeric", month:"long"}))] : tab==="mehr" ? "Einstellungen" : TABS.find(t=>t[0]===tab)[1];
-  document.body.className = "a-"+tab; $("#head").className = "top a-"+(area||tab)+(tab==="heute" ? " home" : ""); $("#bar").className = "a-"+(area||tab);
-  Design.bars(area||tab);
+  document.body.className = "a-"+tab; $("#head").className = "top a-"+(area||tab)+colorCls(color)+(tab==="heute" ? " home" : ""); $("#bar").className = "a-"+(area||tab)+colorCls(color);
+  Design.bars(color==="gelb" ? "notizen" : area||tab); // beide Köpfe sind gelb
   $("#hrow").replaceChildren(...[
     tab==="mehr" ? h("button",{class:"icon-btn back", type:"button", id:"backBtn", "aria-label":"Zurück", html:ICON.zurueck, onclick:()=>go(prevTab)}) : null,
     h("h1",null, title),

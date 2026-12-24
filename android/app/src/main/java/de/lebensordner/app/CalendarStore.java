@@ -118,7 +118,8 @@ class CalendarStore {
             Instances.RDATE,
             Instances.ORIGINAL_ID,
             Instances.STATUS,
-            Instances.SELF_ATTENDEE_STATUS
+            Instances.SELF_ATTENDEE_STATUS,
+            Instances.DISPLAY_COLOR
         };
         Uri.Builder uri = Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(uri, from);
@@ -133,6 +134,8 @@ class CalendarStore {
                 o.put("begin", c.getLong(7));
                 o.put("end", c.getLong(8));
                 o.put("recurring", !text(c, 9).isEmpty() || !text(c, 10).isEmpty() || !c.isNull(11));
+                // Farbe des Termins, sonst die seines Kalenders; ohne Deckkraft
+                if (!c.isNull(14)) o.put("color", c.getInt(14) & 0xFFFFFF);
                 list.add(o);
                 guests.put(c.getString(0), 0);
             }

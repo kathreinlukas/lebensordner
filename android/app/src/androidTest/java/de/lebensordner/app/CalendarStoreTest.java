@@ -49,6 +49,7 @@ public class CalendarStoreTest {
         v.put(Calendars.CALENDAR_DISPLAY_NAME, "Testkalender");
         v.put(Calendars.CALENDAR_ACCESS_LEVEL, Calendars.CAL_ACCESS_OWNER);
         v.put(Calendars.OWNER_ACCOUNT, "test");
+        v.put(Calendars.CALENDAR_COLOR, 0xFF0B8043);
         v.put(Calendars.SYNC_EVENTS, 1);
         v.put(Calendars.VISIBLE, 1);
         calendar = ContentUris.parseId(resolver.insert(asSync(Calendars.CONTENT_URI), v));
@@ -140,6 +141,17 @@ public class CalendarStoreTest {
         // bleibt bis zum nächsten Abgleich als „gelöscht“ in der Tabelle stehen und darf nicht mehr erscheinen
         assertTrue(store.remove(id));
         assertEquals(0, store.events(Collections.singletonList(String.valueOf(id)), Collections.singletonList("google-1")).length());
+    }
+
+    @Test
+    public void readsColorOfEventOrCalendar() throws Exception {
+        long begin = System.currentTimeMillis() + DAY;
+        long id = store.create(calendar, event("Farbig", begin, begin + HOUR, false));
+        assertEquals(0x0B8043, in(begin - HOUR, begin + DAY).getJSONObject(0).getInt("color"));
+        ContentValues v = new ContentValues();
+        v.put(Events.EVENT_COLOR, 0xFFD50000);
+        assertEquals(1, resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, id), v, null, null));
+        assertEquals(0xD50000, in(begin - HOUR, begin + DAY).getJSONObject(0).getInt("color"));
     }
 
     @Test

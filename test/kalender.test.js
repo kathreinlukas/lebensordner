@@ -101,3 +101,15 @@ test("Zeitumstellung, Mitternacht und mehrere Tage bleiben über Hin- und Rückw
     const back = K.fromTermin(K.applyTermin({ title:"x" }, v, ["date","time","dur"])); assert.deepEqual(back, v);
   }
 });
+test("Farben: Google-Farbe auf die nächste App-Farbe, Serie hat eine Kennung, Farbe übersteht den Abgleich", async () => {
+  // die elf Terminfarben aus Google Kalender
+  const google = { d50000:"rot", e67c73:"rot", f4511e:"orange", f6bf26:"gelb", "33b679":"gruen", "0b8043":"gruen", "039be5":"", "3f51b5":"", "7986cb":"", "8e24aa":"violett", 616161:"grau" };
+  for (const [hex, name] of Object.entries(google)) assert.equal(K.colorName(parseInt(hex,16)), name, hex);
+  assert.equal(K.colorName(undefined), "");
+  const w = world(), id = w.google({ title:"Yoga", date:"2026-03-12", time:"18:00" });
+  Object.assign(w.cal.get(id), { sync:"abc_20260312T170000Z", color:0x0b8043 });
+  w.put({ ...arzt, color:"rot" }); const [e] = (await w.sync()).events;
+  assert.deepEqual([e.series, e.color], ["abc", 0x0b8043]);
+  const l = w.links.a; Object.assign(w.cal.get(l.ev), { title:"Zahnarzt neu" }); await w.sync();
+  assert.deepEqual([w.items.get("a").title, w.items.get("a").color], ["Zahnarzt neu", "rot"]); await w.settled();
+});
