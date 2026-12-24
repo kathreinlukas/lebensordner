@@ -1,5 +1,5 @@
-Neu: zwei Designs zur Wahl, „Ruhig“ und „Farbig“. Umschalten kannst du sie in den Einstellungen, die jetzt über das Zahnrad oben rechts erreichbar sind.
+Neu: Hauskosten im Überblick. In den Finanzen gibt es jetzt „Haus“. Dort siehst du, was dein Haus im Monat, im Quartal oder im Jahr kostet, aufgeteilt nach Kostenart wie Kredit, Strom, Grundsteuer oder Versicherung.
 
-„Heute“ ist jetzt ein Tagesplan: Oben steht das Wichtigste, darunter Termine, Aufgaben und Abbuchungen in einer Zeitleiste. Jeder Bereich hat eine eigene Farbe, die Finanzen zeigen den Kontostand groß mit Verlauf, und beim Eintragen siehst du zuerst nur die wichtigsten Felder. Deine Einträge bleiben erhalten.
+Darunter stehen alle regelmäßigen Hauskosten getrennt danach, ob sie monatlich, vierteljährlich, halbjährlich oder jährlich anfallen, mit der nächsten Zahlung und der Summe pro Monat, Quartal und Jahr.
 
-Neu: feste Verbindung mit Google Kalender in beide Richtungen, einschaltbar in den Einstellungen. Termine, offene Aufgaben mit Datum und Kündigungsfristen stehen von selbst im Google Kalender, und deine Google-Termine erscheinen in der App. Abgeglichen wird, sobald du die App öffnest oder etwas änderst.
+So startest du: Finanzen, „Haus“, „Ausgaben zuordnen“. Dort wählst du bei deinen Verträgen und Daueraufträgen die Kostenart. Neue Ausgaben ordnest du gleich beim Eintragen zu.
