@@ -987,16 +987,16 @@ function openMieweg(){
   function drawKind(){
     const alt = v.kind==="alt";
     whenLabel.textContent = alt ? "Indexmonat der letzten Anpassung" : "Vertragsabschluss";
-    whenHint.textContent = alt ? "Der Monat, dessen Indexwert für die letzte Anpassung vor 2026 herangezogen wurde, nicht der Monat der Vorschreibung." : "Es zählt die Unterschrift, nicht der Mietbeginn.";
+    whenHint.textContent = alt ? "Der Monat, dessen Indexwert für die letzte Anpassung vor 2026 herangezogen wurde, nicht der Monat der Vorschreibung. Bei Klauseln mit Jahresdurchschnitt ist das der Dezember." : "Es zählt die Unterschrift, nicht der Mietbeginn.";
     baseHint.textContent = alt ? "Betrag nach der letzten Anpassung vor 2026. Spätere Erhöhungen rechnet der Rechner selbst ein." : "Vereinbarter Betrag bei Vertragsabschluss, ohne Betriebskosten und Umsatzsteuer.";
   }
   function drawMode(){
     extra.textContent = "";
     if (v.mode==="index") extra.append(
       h("div",{class:"grid2"}, field("Indexwert alt", num("oldIndex")), field("Indexwert neu", num("newIndex"))),
-      h("small",{class:"sub"},"Beide Werte aus derselben Indexreihe. „Alt“ ist der Wert der letzten Anpassung, „neu“ jener, den die Klausel für die nächste Anpassung heranzieht."),
+      h("small",{class:"sub"},"Beide Werte aus derselben Indexreihe. „Alt“ ist der Wert der letzten Anpassung vor 2026 (oder des Abschlusses), „neu“ jener, der zuletzt bis zum gewählten 1. April eine Anpassung ausgelöst hat."),
       field("Schwellenwert (%)", num("threshold"), "Angepasst wird, sobald dieser Wert erreicht ist. 0 = ohne Schwelle."));
-    if (v.mode==="amount") extra.append(field("Vertraglich erhöhte Miete (€)", num("amount"), "z. B. aus einer Staffelmiete oder einer anderen Klausel"));
+    if (v.mode==="amount") extra.append(field("Vertraglich erhöhte Miete (€)", num("amount"), "z. B. laut Staffel. Erhöhungen, die nichts mit der Teuerung zu tun haben, begrenzt das MieWeG nicht."));
     if (v.mode!=="mieweg") extra.append(field("Vertragliche Erhöhung ab", date("due"), "Tritt sie erst nach dem 1. April ein, gilt sie erst ab dem nächsten 1. April."));
   }
   let vpiYears = "";
@@ -1019,7 +1019,7 @@ function openMieweg(){
   function draw(){
     lsSet(MIEWEG_KEY, JSON.stringify(v));
     drawVpi(); result.textContent = "";
-    if (v.scope==="aus") return hint("Das MieWeG begrenzt diese Miete nicht. Es gilt die vertragliche Klausel, bei gemeinnützigen Wohnungen das WGG.");
+    if (v.scope==="aus") return hint("Das MieWeG begrenzt diese Miete nicht, es gilt die vertragliche Klausel. Verweist die Klausel selbst auf § 1 Abs. 2 MieWeG, wähle zum Rechnen „freier Mietzins“.");
     if (!(v.base>0) || !v.month || !(v.year>=1990)) return hint("Gib Miete, Monat und Jahr ein, dann erscheint hier das Ergebnis.");
     if (v.kind==="neu" ? v.year<2026 : v.year>2025) return hint(v.kind==="neu" ? "Der Abschluss liegt vor 2026. Wähle oben die passende Vertragsart." : v.kind==="alt" ? "Hier zählt die letzte Anpassung vor 2026. Gib deren Indexmonat ein." : "Der Abschluss liegt nicht vor 2026. Wähle oben „ab 1.1.2026 geschlossen“.");
     if (v.mode==="index" && !(v.oldIndex>0 && v.newIndex>0)) return hint("Es fehlen noch die beiden Indexwerte aus dem Vertrag.");
@@ -1053,22 +1053,21 @@ function openMieweg(){
         if (s.months!==12) parts.push(s.months+"/12: "+pct(s.rate));
         box.append(h("span",null, parts.join(" → ")));
       });
-      if (x.added!==x.to) box.append(h("span",{class:"sub"},"Mehrere Jahre werden hier multipliziert. Manche Fachbeiträge addieren die Prozentsätze, das ergäbe "+eur(x.added)+"."));
       result.append(box);
     });
-    if (v.scope==="geschuetzt") hint("Zusätzlich darf die Miete den zulässigen Hauptmietzins nach MRG nicht übersteigen, etwa den Richtwert samt Zuschlägen (§ 16 Abs. 9 MRG). Das prüft der Rechner nicht.");
+    if (v.scope==="geschuetzt") hint(""+(r.rent>v.base ? "Der erhöhte Mietzins ist erst ab dem Zinstermin nach dem 1. April fällig, also meist ab Mai: Das Erhöhungsschreiben darf frühestens am 1. April verschickt werden und muss spätestens 14 Tage vor dem Zinstermin da sein (§ 16 Abs. 9 MRG). " : "")+"Zusätzlich darf die Miete den zulässigen Hauptmietzins nach MRG nicht übersteigen, etwa den Richtwert samt Zuschlägen (§ 16 Abs. 9 MRG). Das prüft der Rechner nicht.");
   }
   const targets = []; for (let y = 2026; y <= Math.max(2027, today().getFullYear()+1); y++) targets.push([y,"1. April "+y]);
   if (!targets.some(t=>t[0]===v.target)) v.target = 2026;
   const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Mietzins-Rechner"},
     h("div",{class:"grab"}),
     h("div",{class:"sec-h"}, h("h2",null,"Mietzins-Rechner (MieWeG)"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
-    field("Art der Miete", select("scope",[["frei","Wohnung, Miete frei vereinbart"],["geschuetzt","Wohnung mit gesetzlicher Mietzinsgrenze"],["aus","Geschäftsraum, Ein-/Zweifamilienhaus, WGG"]]), "Gesetzliche Grenze: Richtwert, Kategorie oder angemessener Mietzins, vor allem im Altbau."),
+    field("Art der Miete", select("scope",[["frei","Wohnung, freier Mietzins (Teilanwendung)"],["geschuetzt","Wohnung mit Mietzinsgrenze (Vollanwendung)"],["aus","Geschäftsraum, Ein-/Zweifamilienhaus, WGG"]]), "Mietzinsgrenze nach MRG: Richtwert, Kategorie oder angemessener Mietzins. Wohnungen nach § 13 Abs. 4 WGG fallen auch unter das MieWeG."),
     field("Vertrag", select("kind",[["alt","vor 2026 geschlossen, schon einmal angepasst"],["alt0","vor 2026 geschlossen, noch nie angepasst"],["neu","ab 1.1.2026 geschlossen"]], drawKind)),
     h("div",{class:"field"}, whenLabel, h("div",{class:"grid2"}, month, year), whenHint),
     h("label",{class:"field"}, h("span",null,"Miete (€ im Monat)"), num("base"), baseHint),
     field("Anpassung zum", select("target", targets)),
-    field("Wertsicherung im Vertrag", select("mode",[["mieweg","nach MieWeG (oder nur Obergrenze berechnen)"],["index","Indexklausel, z. B. VPI mit Schwellenwert"],["amount","anderer Betrag, z. B. Staffelmiete"]], drawMode)),
+    field("Wertsicherung im Vertrag", select("mode",[["mieweg","nach MieWeG (oder nur Obergrenze berechnen)"],["index","Indexklausel, z. B. VPI mit Schwellenwert"],["amount","anderer Betrag, z. B. Staffelmiete"]], drawMode), "Ohne Klausel im Vertrag gibt es keine Erhöhung."),
     extra, vpiBox, result,
     h("p",{class:"sub", style:"margin:0"}, "Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025. Der Rechner prüft nicht, ob die Klausel im Vertrag wirksam ist, und ersetzt keine Rechtsberatung. ", h("a",{href:RIS_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
   drawKind(); drawMode(); draw();

@@ -22,7 +22,8 @@ function yearStep(y, vpi, restricted, months){
 /* Obergrenze nach § 1 Abs 2 und 3 zum 1. April `target`.
    year/month: Vertragsabschluss, bei Altverträgen mit früherer Anpassung der Monat des
    zuletzt maßgeblichen Indexwerts (§ 4 Abs 2). Angebrochene Monate zählen nicht, der
-   Abschlussmonat daher nie. */
+   Abschlussmonat daher nie. Mehrere Jahre werden multipliziert und erst das neue Entgelt wird
+   gerundet (Erläuterungen RV 269 BlgNR XXVIII. GP; Beispiele im WKO-Webinar vom 24.02.2026). */
 function ceiling({ base, year, month, target, restricted, vpi }){
   const first = Math.max(2026, year+1);
   if (target < first) return { error:"early", first };
@@ -35,9 +36,7 @@ function ceiling({ base, year, month, target, restricted, vpi }){
     for (let y = a === first ? year : a-1; y < a; y++) steps.push(yearStep(y, vpi, restricted, y === year ? 12-month : 12));
     const from = rent;
     rent = roundCent(steps.reduce((r,s) => r*(1+s.rate/100), from));
-    // In der Literatur werden mehrere Jahre teils addiert statt multipliziert
-    const added = roundCent(from*(1 + steps.reduce((r,s) => r+s.rate, 0)/100));
-    rows.push({ april:a, from, to:rent, added, steps });
+    rows.push({ april:a, from, to:rent, steps });
   }
   return { rent, rows };
 }

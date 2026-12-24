@@ -1,1 +1,1 @@
-Neu: Mietzins-Rechner nach dem Mieten-Wertsicherungsgesetz (MieWeG), zu finden unter Verträge. Er zeigt, wie hoch die Miete ab 1. April sein darf, für Alt- und Neuverträge, mit und ohne gesetzliche Mietzinsgrenze. Der Rechenweg wird Schritt für Schritt angezeigt.
+Mietzins-Rechner (MieWeG) mit den Erläuterungen zum Gesetz und den Beispielen aus dem WKO-Webinar abgeglichen. Neu sind Hinweise zum Erhöhungsschreiben nach § 16 Abs. 9 MRG, zu Klauseln mit Jahresdurchschnitt und zu Staffelmieten.
