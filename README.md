@@ -10,6 +10,7 @@ Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, 
 ## Aufbau
 
 - `www/index.html` – Oberfläche und App-Logik (HTML/CSS/JS, ohne Build-Schritt)
+  - Zwei Designs („Ruhig“, „Farbig“) über `data-design` am `<html>`-Element, gespeichert unter `lebensordner.design`. Farben je Bereich stehen als `--t-*`, `--v-*`, `--n-*`, `--f-*` am Anfang des Stylesheets.
 - `www/mieweg.js` – Rechenlogik des Mietzins-Rechners nach dem MieWeG samt VPI-Jahreswerten (Tests: `npm test`). Jeden Jänner den neuen VPI-2020-Jahresdurchschnitt in `VPI` ergänzen.
 - `android/` – Capacitor-Android-Projekt
 - `.github/workflows/release.yml` – baut bei jedem Tag `vX.Y.Z` eine signierte APK und hängt sie an ein GitHub-Release
