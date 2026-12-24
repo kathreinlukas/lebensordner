@@ -1,1 +1,3 @@
-Neu: Mietzins-Rechner nach dem Mieten-Wertsicherungsgesetz (MieWeG), zu finden unter Verträge. Er zeigt, wie hoch die Miete ab 1. April sein darf, für Alt- und Neuverträge, mit und ohne gesetzliche Mietzinsgrenze. Der Rechenweg wird Schritt für Schritt angezeigt.
+Neu: zwei Designs zur Wahl, „Ruhig“ und „Farbig“. Umschalten kannst du sie in den Einstellungen, die jetzt über das Zahnrad oben rechts erreichbar sind.
+
+„Heute“ ist jetzt ein Tagesplan: Oben steht das Wichtigste, darunter Termine, Aufgaben und Abbuchungen in einer Zeitleiste. Jeder Bereich hat eine eigene Farbe, die Finanzen zeigen den Kontostand groß mit Verlauf, und beim Eintragen siehst du zuerst nur die wichtigsten Felder. Deine Einträge bleiben erhalten.
