@@ -281,6 +281,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <nav class="tabs" aria-label="Bereiche"><div class="in" id="tabs"></div></nav>
 
 <script src="mieweg.js"></script>
+<script src="kalender.js"></script>
 <script>
 (function(){
 "use strict";
@@ -339,13 +340,13 @@ const UPDATE_REPO = "__UPDATE_REPO__"; // owner/name of the GitHub repository wi
 /* ---------- store: device storage (Android SharedPreferences, part of Android's Google Drive backup) ---------- */
 const DATA_KEY = "lebensordner.items.v1";
 const Store = {
-  items: new Map(), mode: isNative ? "device" : "local",
+  items: new Map(), ok: true, mode: isNative ? "device" : "local",
   async load(){
     let raw = null;
     const pref = P("Preferences");
-    try { raw = pref ? (await pref.get({ key: DATA_KEY })).value : lsGet(DATA_KEY); } catch(e){}
+    try { raw = pref ? (await pref.get({ key: DATA_KEY })).value : lsGet(DATA_KEY); } catch(e){ this.ok = false; }
     if (!raw && pref) raw = lsGet(DATA_KEY);
-    try { (JSON.parse(raw || "[]")).forEach(i => this.items.set(i.id, i)); } catch(e){ toast("Gespeicherte Daten konnten nicht gelesen werden."); }
+    try { (JSON.parse(raw || "[]")).forEach(i => this.items.set(i.id, i)); } catch(e){ this.ok = false; toast("Gespeicherte Daten konnten nicht gelesen werden."); }
   },
   all(kind){ const a=[...this.items.values()]; return kind ? a.filter(i=>i.kind===kind) : a; },
   _t: null,
@@ -357,6 +358,7 @@ const Store = {
       try { if (pref) await pref.set({ key: DATA_KEY, value: raw }); else lsSet(DATA_KEY, raw); }
       catch(e){ toast("Speichern fehlgeschlagen. Ist der Speicher voll?"); }
       Notify.schedule();
+      Cal.soon();
     }, 150);
   },
   async put(item, keepTime){
@@ -532,20 +534,145 @@ function gcalLink({title, date, time, endTime, details, location, allDay}){
   const p = new URLSearchParams({ action:"TEMPLATE", text:title||"", dates, details:details||"", location:location||"", ctz:"Europe/Berlin" });
   return "https://calendar.google.com/calendar/render?" + p.toString();
 }
+const contractNote = (c, info) => "Vertrag: "+c.name+(c.provider?" ("+c.provider+")":"")+"\nKündigungsfrist endet am "+fmt(info.deadline)+"\nLaufzeit endet am "+fmt(info.end)+(c.number?"\nVertragsnummer: "+c.number:"")+"\n\nAus dem Lebensordner.";
+const contractTitle = (c, info) => "Kündigen bis "+fmt(info.deadline)+": "+c.name;
+// monatlich kündbare Verträge haben ständig eine Frist und sollen weder „Heute“ noch den Kalender füllen
+const isRolling = (c, i) => i.periodStart > parse(c.start) && Number(c.renewal) === 1;
 function contractCalLink(c, info){
   if (!info.deadline || info.anytime) return null;
   const remind = addDays(info.deadline, -14);
   const when = remind < today() ? today() : remind;
-  return gcalLink({ title: "Kündigen bis "+fmt(info.deadline)+": "+c.name, date: iso(when), allDay:true,
-    details: "Vertrag: "+c.name+(c.provider?" ("+c.provider+")":"")+"\nKündigungsfrist endet am "+fmt(info.deadline)+"\nLaufzeit endet am "+fmt(info.end)+(c.number?"\nVertragsnummer: "+c.number:"")+"\n\nAus dem Lebensordner." });
+  return gcalLink({ title: contractTitle(c, info), date: iso(when), allDay:true, details: contractNote(c, info) });
 }
+
+/* ---------- Google Kalender: über den Kalender auf dem Handy, den das Google-Konto abgleicht (Logik in kalender.js) ---------- */
+const CAL_KEY = "lebensordner.gcal.v1";
+const calKey = c => c.account+"|"+c.owner; // bleibt gleich, auch wenn Android den Kalender neu anlegt
+const Cal = {
+  cfg: { on:false, target:null, shown:[], tasks:true, contracts:true }, links: {},
+  calendars: [], events: [], held: [], error: null, last: null, waiting: 0, busy: false, again: false, _t: null,
+  bridge(){ return P("DeviceCalendar"); },
+  async load(){
+    const pref = P("Preferences"); if (!pref || !this.bridge()) return;
+    try { const d = JSON.parse((await pref.get({ key: CAL_KEY })).value || "{}"); Object.assign(this.cfg, d.cfg); this.links = d.links || {}; }
+    catch(e){ this.cfg.on = false; }
+  },
+  async save(){ const pref = P("Preferences"); if (pref) await pref.set({ key: CAL_KEY, value: JSON.stringify({ cfg:this.cfg, links:this.links }) }); },
+  google(){ return this.calendars.filter(c => c.accountType==="com.google"); },
+  choices(){ return this.google().filter(c => c.writable && c.synced); },
+  target(){ return this.google().find(c => calKey(c)===this.cfg.target); },
+  nameOf(id){ const c = this.calendars.find(x => x.id===id); return c ? c.name : "Google Kalender"; },
+  async connect(){
+    const b = this.bridge(); if (!b) return;
+    try {
+      const st = await b.requestPermissions();
+      if (st.calendar !== "granted") { toast("Ohne Kalenderzugriff geht es nicht. Erlauben kannst du ihn in den Android-Einstellungen unter Apps › Lebensordner › Berechtigungen."); return; }
+      this.calendars = (await b.listCalendars()).calendars;
+    } catch(e){ toast("Kalender nicht erreichbar: "+(e && e.message || e)); return; }
+    if (this.target()) return this.start(this.target()); // war schon einmal verbunden
+    const list = this.choices();
+    if (!list.length) { toast("Kein Google Kalender auf diesem Handy gefunden. Öffne einmal die App „Google Kalender“ und schalte dort die Synchronisierung ein."); return; }
+    if (new Set(list.map(c=>c.account)).size === 1) return this.start(list.find(c=>c.owner===c.account) || list[0]);
+    closeSheet();
+    const scrim = h("div",{class:"scrim a-termine", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Kalender wählen"}, h("div",{class:"grab"}),
+      h("div",{class:"sec-h"}, h("h2",null,"Welcher Kalender?"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+      h("p",{class:"sub", style:"margin:0"}, "Hier trägt die App deine Termine ein."),
+      h("div",{class:"list"}, list.map(c => h("button",{class:"row", type:"button", onclick:()=>{ closeSheet(); this.start(c); }}, h("div",{class:"main"}, h("span",{class:"t"}, c.name), h("span",{class:"m"}, c.account)))))));
+    document.body.append(scrim);
+  },
+  async start(c){
+    if (!this.cfg.shown.length) this.cfg.shown = this.choices().filter(x => x.visible && x.account===c.account).map(calKey);
+    this.setTarget(calKey(c)); this.cfg.on = true;
+    await this.save(); render(); await this.sync();
+    if (!this.error) toast("Mit Google Kalender verbunden");
+  },
+  setTarget(k){ this.cfg.target = k; if (!this.cfg.shown.includes(k)) this.cfg.shown.push(k); },
+  async change(fn){ fn(this.cfg); await this.save(); render(); this.soon(); },
+  async disconnect(){ await this.change(cfg => { cfg.on = false; }); this.events = []; this.held = []; this.error = null; render(); toast("Verbindung getrennt. Die Einträge in Google bleiben stehen."); },
+  entries(){
+    const out = [], add = (item, type, ev) => { if (/^\d{4}-\d\d-\d\d$/.test(ev.date||"")) out.push({ id:item.id, type, ev }); };
+    Store.all().forEach(x => {
+      if (x.example) return;
+      if (x.kind==="termin" && x.date) add(x, "termin", Kalender.fromTermin(x));
+      else if (this.cfg.tasks && isTaskNote(x) && x.due && !x.done) add(x, "notiz", Kalender.fromNotiz(x));
+      else if (this.cfg.contracts && x.kind==="vertrag" && !x.cancelled) {
+        const i = contractInfo(x); if (!i.deadline || i.anytime || isRolling(x, i) || isKept(x, i)) return;
+        add(x, "vertrag", { title:contractTitle(x, i), date:iso(i.deadline), time:"", dur:1440, location:"", note:contractNote(x, i) });
+      }
+    });
+    return out;
+  },
+  soon(){ if (!this.cfg.on || !this.bridge()) return; clearTimeout(this._t); this._t = setTimeout(() => this.sync(), 400); },
+  async sync(decision){
+    const b = this.bridge(); if (!b || !this.cfg.on) return;
+    if (!Store.ok) { this.error = "Die Daten der App konnten nicht gelesen werden, deshalb ruht der Abgleich."; render(); return; }
+    // Ein offenes Formular hält eine Kopie des Eintrags; erst danach abgleichen, sonst ginge eine Seite verloren
+    if (this.busy || document.querySelector(".scrim")) { this.again = true; return; }
+    this.busy = true; this.again = false;
+    const before = JSON.stringify([this.events, this.error, this.held.length, this.waiting]), gone = [];
+    try {
+      if ((await b.checkPermissions()).calendar !== "granted") throw Object.assign(new Error("Der App fehlt der Zugriff auf den Kalender."), { denied:true });
+      this.calendars = (await b.listCalendars()).calendars;
+      const target = this.target();
+      const r = await Kalender.run({ bridge:b, calendars:this.google(), target: target ? target.id : null, now:Date.now(), days:365, decision, links:this.links,
+        shown: this.google().filter(c => this.cfg.shown.includes(calKey(c))).map(c => c.id), entries: this.entries(),
+        cb: { save: () => this.save(),
+          apply: (e, value, changed) => { const x = Store.items.get(e.id); if (x) Store.put((e.type==="termin" ? Kalender.applyTermin : Kalender.applyNotiz)(x, value, changed)); },
+          drop: (e, why) => { const x = Store.items.get(e.id); if (x) { gone.push({ x, why }); Store.remove(e.id); } } } });
+      this.events = r.events; this.held = r.held; this.waiting = r.waiting; this.last = Date.now(); this.denied = false;
+      this.error = !target ? "Der gewählte Kalender ist nicht mehr auf dem Handy." : !target.synced ? "Für „"+target.name+"“ ist die Synchronisierung ausgeschaltet. Schalte sie in der App „Google Kalender“ wieder ein." : null;
+    } catch(e){ console.error(e); this.denied = !!(e && e.denied); if (this.denied) this.events = []; this.error = e && e.message || String(e); }
+    finally { this.busy = false; await this.save().catch(()=>{}); }
+    if (tab==="mehr" || before !== JSON.stringify([this.events, this.error, this.held.length, this.waiting])) render();
+    const del = gone.filter(g=>g.why==="geloescht").map(g=>g.x), serie = gone.find(g=>g.why==="serie");
+    if (del.length) toast(del.length===1 ? "„"+(del[0].title||"Termin")+"“ wurde in Google gelöscht und hier entfernt." : del.length+" Termine wurden in Google gelöscht und hier entfernt.", () => del.forEach(x => Store.put(x)));
+    else if (serie) toast("„"+(serie.x.title||"Termin")+"“ ist in Google jetzt ein Serientermin und kommt von dort.");
+    if (this.again) this.soon();
+  },
+  async saveEvent(g, it){
+    const v = Kalender.fromTermin(it), keys = ["title","location","note","date","time","dur"].filter(k => v[k] !== g[k]);
+    if (keys.length) { const r = await this.bridge().updateEvent({ id:g.ev, ...Kalender.toEvent(v, keys) }); if (!r.ok) throw new Error("Der Termin ist in Google nicht mehr vorhanden."); }
+  },
+  async open(ev, begin, end){ try { await this.bridge().openEvent({ id:ev, begin, end }); } catch(e){ toast(e && e.message || "Keine Kalender-App gefunden"); } },
+  banner(){
+    if (!this.cfg.on || !this.bridge()) return null;
+    if (this.denied) return h("div",{class:"card"}, h("p",null, h("b",null,"Google Kalender ist getrennt. "), this.error), h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.connect()}, "Zugriff erlauben")));
+    if (!this.held.length) return null;
+    const names = this.held.slice(0,3).map(e=>"„"+e.ev.title+"“").join(", ");
+    return h("div",{class:"card"}, h("p",null, h("b",null, this.held.length+" Termine fehlen im Google Kalender: "), names+(this.held.length>3 ? " und "+(this.held.length-3)+" weitere." : ".")),
+      h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.sync("keep")}, "Wieder eintragen"), h("button",{class:"btn danger sm", type:"button", onclick:()=>this.sync("remove")}, "Auch hier löschen")));
+  },
+  card(){
+    if (!this.bridge()) return null;
+    const box = h("div",{class:"card", id:"calCard"}, h("h2",null,"Google Kalender"));
+    if (!this.cfg.on) {
+      box.append(h("p",{class:"sub"},"Termine, offene Aufgaben mit Datum und Kündigungsfristen stehen dann von selbst in deinem Google Kalender, und deine Google-Termine erscheinen hier. Änderungen gelten in beide Richtungen."),
+        h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", onclick:()=>this.connect()}, "Verbinden")));
+      return box;
+    }
+    const check = (id, label, on, set) => { const c = h("input",{type:"checkbox", id}); c.checked = on; c.addEventListener("change", () => this.change(cfg => set(cfg, c.checked))); return h("label",{class:"toggle"}, c, label); };
+    box.append(h("p",{class:"sub"}, this.error || (this.last ? "Verbunden. Zuletzt abgeglichen um "+new Date(this.last).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr." : "Wird abgeglichen …")));
+    if (this.waiting) box.append(h("p",{class:"sub"}, (this.waiting===1 ? "1 Eintrag wartet" : this.waiting+" Einträge warten")+" darauf, dass der Kalender wieder erreichbar ist."));
+    const list = this.choices(), all = this.google().filter(c=>c.synced), many = new Set(all.map(c=>c.account)).size > 1, label = c => c.name+(many && c.name!==c.account ? " ("+c.account+")" : "");
+    if (list.length) {
+      const s = h("select",{id:"calTarget"}, this.target() ? null : h("option",{value:""},"wählen"), list.map(c=>h("option",{value:calKey(c)}, label(c)))); s.value = this.target() ? this.cfg.target : "";
+      s.addEventListener("change", () => { if (s.value) this.change(() => this.setTarget(s.value)); });
+      box.append(field("Neue Termine eintragen in", s));
+    }
+    box.append(check("calTasks","Aufgaben und Erinnerungen mit Datum eintragen", this.cfg.tasks, (cfg,v)=>{ cfg.tasks = v; }), check("calContracts","Kündigungsfristen eintragen", this.cfg.contracts, (cfg,v)=>{ cfg.contracts = v; }));
+    if (all.length) box.append(h("div",{class:"field"}, h("span",null,"In der App anzeigen"), all.map((c,n) => check("calShow"+n, label(c), this.cfg.shown.includes(calKey(c)), (cfg,v)=>{ cfg.shown = cfg.shown.filter(k=>k!==calKey(c)).concat(v ? [calKey(c)] : []); }))));
+    box.append(h("p",{class:"sub"},"Abgeglichen wird, sobald du die App öffnest oder etwas änderst. An Termine, die du hier anlegst, erinnert die App. An Termine aus Google erinnert Google."),
+      h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.sync()}, "Jetzt abgleichen"), h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.disconnect()}, "Trennen")));
+    return box;
+  }
+};
 
 /* ---------- navigation ---------- */
 const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["finanzen","Finanzen"]];
 const VIEWS = TABS.map(t=>t[0]).concat("mehr"); // "mehr" = Einstellungen, erreichbar über das Zahnrad
 let tab = (location.hash||"").slice(1); if (!VIEWS.includes(tab)) tab = "heute";
 let prevTab = "heute";
-let noteFilter = "alle", noteQuery = "", showPast = false;
+let noteFilter = "alle", noteQuery = "", showPast = false, showFar = false;
 function go(t){ if (t==="mehr" && tab!=="mehr") prevTab = tab; tab = t; try { history.replaceState(null,"","#"+t); } catch(e){ location.hash = t; } render(); window.scrollTo(0,0); }
 window.addEventListener("hashchange", () => { const t=location.hash.slice(1); if (VIEWS.includes(t) && t!==tab){ tab=t; render(); } });
 function renderTabs(){
@@ -598,19 +725,25 @@ function setKept(c){
 }
 const dayName = d => { const n = diffDays(today(), d); return n===0 ? "Heute" : n===1 ? "Morgen" : d.toLocaleDateString("de-DE", Object.assign({ weekday:"long", day:"numeric", month:"long" }, d.getFullYear()!==today().getFullYear() && n>180 ? { year:"numeric" } : {})); };
 const nowTime = () => { const d = new Date(); return pad(d.getHours())+":"+pad(d.getMinutes()); };
+// Termin als Eintrag für die Zeitleiste; null, wenn er vorbei ist. Läuft er schon seit einem früheren Tag, steht er bei heute.
+function terminEntry(v, src, open){
+  const t = today(), start = parse(v.date), last = Kalender.lastDay(v), running = start < t;
+  if (running && (v.time ? Kalender.span(v).end <= Date.now() : last < iso(t))) return null;
+  const till = v.dur > 1440 ? "bis "+WD[parse(last).getDay()]+", "+fmt(parse(last)) : v.time ? (src.endTime ? "bis "+src.endTime+" Uhr" : null) : "ganztägig";
+  return { area:"termine", src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location].filter(Boolean).join(", "), open };
+}
 // Einheitliche Einträge für Zeitleiste und „Das Wichtigste“: Bereich, Tag, Uhrzeit, Titel, Zusatz
 function planEntries(){
   const t = today(), out = [];
-  Store.all("termin").forEach(x => { const d = parse(x.date); if (d && d >= t) out.push({ area:"termine", src:x, d, time:x.time||"", title:x.title||"Termin", meta:[x.time ? (x.endTime ? "bis "+x.endTime+" Uhr" : null) : "ganztägig", x.location].filter(Boolean).join(", "), open:()=>openForm("termin", x) }); });
+  Store.all("termin").forEach(x => { if (parse(x.date)) { const e = terminEntry(Kalender.fromTermin(x), x, ()=>openForm("termin", x)); if (e) out.push(e); } });
+  Cal.events.forEach(g => { const x = Kalender.applyTermin({ kind:"termin", endTime:"-", title:g.title, location:g.location, note:g.note }, g, ["date"]); const e = terminEntry(g, x, ()=>openGoogle(g, x)); if (e) out.push(Object.assign(e, { google:g })); });
   Store.all("notiz").forEach(n => {
     const d = parse(n.due); if (!isTaskNote(n) || !d || (n.done && d < t)) return;
     const late = d < t;
     out.push({ area:"notizen", src:n, d: late ? t : d, late, time: late ? "" : n.dueTime||"", title:n.title||"(ohne Titel)", meta: late ? "überfällig seit "+fmt(d) : TYPE_LABEL[n.type], task:n, open:()=>openForm("notiz", n) });
   });
   Store.all("vertrag").forEach(c => { const i = contractInfo(c); if (i.deadline && !i.anytime) {
-    // monatlich kündbare Verträge haben ständig eine Frist und sollen nicht dauerhaft ganz oben stehen
-    const rolling = i.periodStart > parse(c.start) && Number(c.renewal) === 1;
-    out.push({ area:"vertraege", src:c, d:i.deadline, days:i.days, quiet: rolling || isKept(c, i), time:"", title:c.name||"Vertrag", meta: isKept(c, i) ? "Kündigungsfrist, Vertrag bleibt" : "Letzter Tag zum Kündigen", open:()=>openForm("vertrag", c) });
+    out.push({ area:"vertraege", src:c, d:i.deadline, days:i.days, quiet: isRolling(c, i) || isKept(c, i), time:"", title:c.name||"Vertrag", meta: isKept(c, i) ? "Kündigungsfrist, Vertrag bleibt" : "Letzter Tag zum Kündigen", open:()=>openForm("vertrag", c) });
   } });
   occurrences(t, addDays(t,7), "alle").filter(o=>o.recurring).forEach(o => out.push({ area:"finanzen", src:o.src, d:o.date, time:"", title:o.text||o.category, meta: eur(Math.abs(o.amount))+(o.amount<0 ? " gehen ab" : " kommen an")+", "+accName(o.account), open:()=> o.kind==="vertrag" ? openForm("vertrag", o.src) : openBooking(o.src) }));
   const rank = e => e.late ? "0" : e.time ? "1"+e.time : "2";
@@ -620,13 +753,13 @@ function mostImportant(entries){
   const now = nowTime(), t = today();
   return entries.filter(e=>e.area==="vertraege" && !e.quiet && e.days<=14)[0]
     || entries.filter(e=>e.task && !e.task.done && +e.d===+t)[0]
-    || entries.filter(e=>e.area==="termine" && diffDays(t,e.d)<=7 && (+e.d>+t || !e.time || (e.src.endTime||e.time)>=now))[0] || null;
+    || entries.filter(e=>e.area==="termine" && e.first>=iso(t) && diffDays(t,e.d)<=7 && (+e.d>+t || !e.time || (e.src.endTime||e.time)>=now))[0] || null;
 }
 function evRow(e){
   const done = !!(e.task && e.task.done);
   return h("div",{class:"ev a-"+e.area+(done?" done":"")}, h("time",null, e.time),
     h("span",{class:"ico", html:ICON[e.area]}),
-    h("button",{class:"open", type:"button", onclick:e.open}, h("span",{class:"t"}, e.title), h("span",{class:"m"+(e.late?" late":"")}, [e.meta, e.src.example ? "Beispiel" : null].filter(Boolean).join(", "))),
+    h("button",{class:"open", type:"button", onclick:e.open}, h("span",{class:"t"}, e.title), h("span",{class:"m"+(e.late?" late":"")}, [e.meta, e.google ? "Google" : null, e.src.example ? "Beispiel" : null].filter(Boolean).join(", "))),
     e.task ? h("button",{class:"check"+(done?" on":""), type:"button", "aria-label":(done?"Als offen markieren: ":"Erledigt: ")+e.title, onclick:()=>setDone(e.task)}, h("i",{html: done?ICON.check:""})) : null);
 }
 function dayGroups(entries){
@@ -657,7 +790,8 @@ function heroBox(e){
 function vHeute(){
   const t = today(), out = [];
   const ub = Update.banner(); if (ub) out.push(ub);
-  const has = Store.all().some(i=>i.kind!=="konto");
+  const cb = Cal.banner(); if (cb) out.push(cb);
+  const has = Cal.events.length || Store.all().some(i=>i.kind!=="konto");
   if (!has) { out.push(welcome()); return { body:out }; }
   const all = planEntries(), top = mostImportant(all), rest = all.filter(e=>e!==top);
   const td = rest.filter(e=>+e.d===+t), now = nowTime();
@@ -666,7 +800,7 @@ function vHeute(){
   if (!put) line.append(nowLine);
   out.push(h("section",null, h("h2",null,"Dein Tag"), line, td.length ? null : h("p",{class:"sub", style:"margin:0"}, "Für heute ist sonst nichts eingetragen.")));
   out.push(...dayGroups(rest.filter(e=>e.d>t && diffDays(t,e.d)<=7)));
-  const later = rest.filter(e=>diffDays(t,e.d)>7), appts = later.filter(e=>e.area==="termine").slice(0,3);
+  const later = rest.filter(e=>diffDays(t,e.d)>7), appts = later.filter(e=>e.area==="termine" && !(e.google && e.google.recurring)).slice(0,3);
   const far = later.filter(e=>appts.includes(e) || (e.area==="vertraege" && e.days<=60));
   if (far.length) out.push(h("section",null, h("h2",null,"Später"), h("div",{class:"list"}, far.map(e => h("button",{class:"row a-"+e.area, type:"button", onclick:e.open}, dateBox(e.d),
     h("div",{class:"main"}, h("span",{class:"t"}, e.title), h("span",{class:"m"}, e.area==="vertraege" ? "Kündigen bis "+fmt(e.d) : WD[e.d.getDay()]+", "+fmt(e.d)+(e.time ? ", "+e.time+" Uhr" : ""))),
@@ -686,13 +820,15 @@ function welcome(){
 }
 function vTermine(){
   const t = today();
-  let list = Store.all("termin").filter(x=>x.date).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
-  const past = list.filter(x=>parse(x.date)<t).reverse(); list = list.filter(x=>parse(x.date)>=t);
+  const list = planEntries().filter(e=>e.area==="termine"), current = new Set(list.map(e=>e.src));
+  const past = Store.all("termin").filter(x=>x.date && !current.has(x)).sort((a,b)=>(b.date+(b.time||"")).localeCompare(a.date+(a.time||"")));
+  const far = list.filter(e=>e.google && diffDays(t,e.d)>30);
   const out = [];
-  if (!list.length) out.push(h("div",{class:"empty"}, h("b",null,"Keine anstehenden Termine."), "Tippe auf das Plus, um einen Termin einzutragen. Mit „In Google Kalender“ bekommst du die Erinnerung auch als Handy-Benachrichtigung."));
-  const week = h("div",{class:"week"}, [0,1,2,3,4,5,6].map(n => { const d = addDays(t,n), k = iso(d), c = list.filter(x=>x.date===k).length;
+  if (!list.length) out.push(h("div",{class:"empty"}, h("b",null,"Keine anstehenden Termine."), "Tippe auf das Plus, um einen Termin einzutragen."+(Cal.bridge() && !Cal.cfg.on ? " Deinen Google Kalender verbindest du in den Einstellungen (Zahnrad)." : "")));
+  const week = h("div",{class:"week"}, [0,1,2,3,4,5,6].map(n => { const d = addDays(t,n), k = iso(d), c = list.filter(e=>iso(e.d)===k || (e.first<=k && k<=e.last)).length;
     return h("div",{class:(n?"":"today")+(c?" has":""), "aria-label": dayName(d)+": "+(c===1 ? "1 Termin" : c+" Termine")}, WD[d.getDay()], h("b",null,d.getDate()), h("i")); }));
-  out.push(...dayGroups(planEntries().filter(e=>e.area==="termine")));
+  out.push(...dayGroups(showFar ? list : list.filter(e=>!far.includes(e))));
+  if (far.length) out.push(h("button",{class:"btn ghost sm", onclick:()=>{ showFar=!showFar; render(); }}, showFar ? "Spätere Google-Termine ausblenden" : "Spätere Google-Termine zeigen ("+far.length+")"));
   if (past.length) {
     out.push(h("button",{class:"btn ghost sm", onclick:()=>{ showPast=!showPast; render(); }}, showPast ? "Vergangene ausblenden" : "Vergangene zeigen ("+past.length+")"));
     if (showPast) out.push(h("div",{class:"list"}, past.map(terminRow)));
@@ -770,6 +906,7 @@ function vMehr(){
   out.push(h("section",null, h("h2",null,"Design"),
     h("div",{class:"designs", role:"group", "aria-label":"Design wählen"}, [["ruhig","Ruhig","Viel Weiß, feine Linien"],["farbig","Farbig","Kräftige Bereichsfarben"]].map(([k,l,d]) =>
       h("button",{type:"button", id:"design-"+k, "aria-pressed":String(Design.get()===k), onclick:()=>Design.set(k)}, h("span",{html:DESIGN_PREVIEW[k], style:"width:100%"}), l, h("small",null,d))))));
+  const cal = Cal.card(); if (cal) out.push(Cal.banner(), cal);
   out.push(h("div",{class:"card"},
     h("h2",null,"Automatische Sicherung"),
     h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück. Vertrags-PDFs sind dabei, solange alles zusammen unter 25 MB bleibt. Die Sicherungsdatei unten enthält die PDFs immer."),
@@ -801,12 +938,12 @@ function vMehr(){
   const ex = Store.all().filter(i=>i.example);
   out.push(h("div",{class:"card"},
     h("h2",null,"Deine Daten"),
-    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung."),
+    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung"+(Cal.cfg.on ? ", Termine und Fristen zusätzlich in deinem Google Kalender." : ".")),
     ex.length ? h("div",{class:"btns"}, h("button",{class:"btn danger sm", onclick:removeExamples}, ex.length+" Beispiele entfernen")) : null));
-  return { body:out };
+  return { body:out.filter(Boolean) };
 }
 /* ---------- forms (bottom sheet) ---------- */
-function closeSheet(){ document.querySelectorAll(".scrim").forEach(s=>s.remove()); }
+function closeSheet(){ document.querySelectorAll(".scrim").forEach(s=>s.remove()); if (Cal.again) Cal.soon(); }
 function field(label, input, hint){ return h("label",{class:"field"}, h("span",null,label), input, hint ? h("small",null,hint) : null); }
 function seg(name, options, value, onchange){
   const box = h("div",{class:"seg", role:"group", "aria-label":name});
@@ -815,14 +952,28 @@ function seg(name, options, value, onchange){
 }
 const AREA_OF = { termin:"termine", vertrag:"vertraege", notiz:"notizen" };
 const more = (open, ...kids) => h("details",{class:"more", open:!!open}, h("summary",null,"Mehr Angaben"), h("div",null, kids));
-function openForm(kind, existing){
+// Termin, der nur in Google steht: Serien, Termine mit Gästen und fremde Kalender ändert man dort, alles andere auch hier
+function openGoogle(g, x){
+  if (g.editable) return openForm("termin", x, g);
+  closeSheet();
+  const s = Kalender.span(g), d = parse(g.date), last = parse(g.last);
+  const when = fmt(d)+(g.time ? ", "+g.time+(x.endTime ? "–"+x.endTime : "")+" Uhr" : g.dur>1440 ? "" : ", ganztägig")+(g.dur>1440 ? " bis "+fmt(last) : "");
+  const scrim = h("div",{class:"scrim a-termine", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Termin"}, h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null, g.title), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    h("p",{style:"margin:0"}, WD[d.getDay()]+", "+when, g.location ? h("br") : null, g.location),
+    g.note ? h("p",{class:"note-body", style:"margin:0"}, g.note) : null,
+    h("p",{class:"sub", style:"margin:0"}, "Aus „"+Cal.nameOf(g.cal)+"“. "+(g.recurring ? "Serientermine änderst du in Google Kalender." : "Diesen Termin änderst du in Google Kalender.")),
+    h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:()=>{ closeSheet(); Cal.open(g.ev, s.begin, s.end); }}, "In Google Kalender öffnen"))));
+  document.body.append(scrim);
+}
+function openForm(kind, existing, google){
   closeSheet();
   const it = existing ? Object.assign({}, existing) : { id:uid(), kind };
   if (kind==="notiz" && !it.type) it.type = ({ideen:"idee",gedanken:"gedanke",aufgaben:"aufgabe",erinnerungen:"erinnerung"})[noteFilter] || "idee";
   if (kind==="vertrag" && !existing) Object.assign(it, { interval:"monatlich", noticeUnit:"monate", notice:1, minTerm:12, renewal:12 });
   if (kind==="termin" && !existing) it.date = iso(today());
   const titles = { termin:"Termin", vertrag:"Vertrag", notiz:"Notiz" };
-  const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (kind==="vertrag") updCalc(); }); return el; };
+  const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (key==="time" || key==="endTime") delete it.dur; if (kind==="vertrag") updCalc(); }); return el; };
   const body = [];
   let calcBox = null, calLinkBox = h("div",{class:"btns"});
 
@@ -830,7 +981,7 @@ function openForm(kind, existing){
     body.push(field("Was?", inp("title","text",{placeholder:"z. B. Zahnarzt", autocomplete:"off"})));
     body.push(h("div",{class:"grid2"}, field("Datum", inp("date","date")), field("Beginn", inp("time","time"), "leer = ganztägig")));
     body.push(more(existing, h("div",{class:"grid2"}, field("Ende", inp("endTime","time")), field("Ort", inp("location","text",{placeholder:"optional"}))),
-      field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"),
+      google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"),
       field("Notiz", inp("note","textarea",{placeholder:"Unterlagen mitnehmen …"}))));
   }
   if (kind==="notiz"){
@@ -898,6 +1049,11 @@ function openForm(kind, existing){
   }
   function updCal(){
     calLinkBox.textContent = "";
+    if (Cal.cfg.on) {
+      const l = google ? { ev:google.ev } : Cal.links[it.id];
+      if (existing && l && !l.off) { const s = Kalender.span(google || l.base); calLinkBox.append(h("button",{class:"btn ghost", type:"button", onclick:()=>Cal.open(l.ev, s.begin, s.end)}, h("span",{html:ICON.termine, style:"width:18px;height:18px;display:inline-flex"}), "In Google Kalender öffnen")); }
+      return;
+    }
     let url = null;
     if (kind==="termin") url = gcalLink({ title: it.title || "Termin", date: it.date, time: it.time, endTime: it.endTime, details: it.note, location: it.location });
     if (kind==="notiz" && (it.type==="aufgabe"||it.type==="erinnerung") && it.due) url = gcalLink({ title: (it.type==="aufgabe"?"Aufgabe: ":"Erinnerung: ")+(it.title||""), date: it.due, time: it.dueTime, details: it.body });
@@ -908,9 +1064,14 @@ function openForm(kind, existing){
   updCalc();
 
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
-  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent="Wirklich löschen?"; return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent=google ? "In Google löschen?" : "Wirklich löschen?"; return; } if (google) { toGoogle(() => Cal.bridge().removeEvent({ id:google.ev }), "In Google gelöscht"); return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  async function toGoogle(work, done){
+    try { await work(); closeSheet(); toast(done); } catch(e){ toast("Google Kalender: "+(e && e.message || e)); }
+    Cal.soon();
+  }
   function save(close=true){
     if (kind==="termin" && !it.date) { toast("Bitte ein Datum wählen"); return false; }
+    if (google) { toGoogle(() => Cal.saveEvent(google, it), "In Google gespeichert"); return true; }
     if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
     if (kind==="notiz" && !(it.title||"").trim() && !(it.body||"").trim()) { toast("Bitte etwas eintragen"); return false; }
     delete it.example;
@@ -1329,7 +1490,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ren
 // „Jetzt“ in der Zeitleiste und der Tageswechsel bleiben aktuell, solange „Heute“ offen ist
 setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySelector(".scrim")) render(); }, 60000);
 (async () => {
-  await Store.load();
+  await Store.load(); await Cal.load();
   render();
   const app = P("App");
   if (app) {
@@ -1339,7 +1500,7 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
       else if (tab !== "heute") go("heute");
       else app.exitApp();
     });
-    app.addListener("resume", () => { render(); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
+    app.addListener("resume", () => { render(); Cal.soon(); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
   }
   const ln = P("LocalNotifications");
   if (ln) {
@@ -1347,6 +1508,8 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
     if (Notify.enabled && !lsGet("lebensordner.askedNotify")) { lsSet("lebensordner.askedNotify","1"); await Notify.ensurePermission(true); }
     Notify.schedule();
   }
+  const dc = Cal.bridge();
+  if (dc) { dc.addListener("calendarChanged", () => Cal.soon()); Cal.sync(); }
   Update.check(false);
 })();
 })();
