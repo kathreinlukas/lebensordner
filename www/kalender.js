@@ -41,6 +41,18 @@ function toEvent(v, keys){
   return out;
 }
 
+/* Google-Farbe (0xRRGGBB) auf die nächste Terminfarbe der App bringen; "" = Blau, die Grundfarbe */
+const HUES = [[8,"rot"],[36,"orange"],[62,"gelb"],[163,"gruen"],[190,"tuerkis"],[250,""],[295,"violett"],[345,"pink"],[361,"rot"]]; // bis zu diesem Farbton
+function colorName(rgb){
+  if (typeof rgb !== "number") return "";
+  const r = rgb>>16 & 255, g = rgb>>8 & 255, b = rgb & 255, max = Math.max(r,g,b), d = max - Math.min(r,g,b);
+  if (d < 30) return "grau";
+  const hue = ((max===r ? (g-b)/d : max===g ? (b-r)/d+2 : (r-g)/d+4) * 60 + 360) % 360;
+  return HUES.find(x => hue < x[0])[1];
+}
+// Alle Termine einer Serie teilen sich eine Kennung, auch einzeln verschobene (Google hängt dort den Zeitpunkt an)
+const seriesKey = e => e.sync ? e.sync.replace(/_\d{8}(T\d{6}Z)?$/, "") : "ev:"+e.id;
+
 /* ---------- Einträge der App ---------- */
 const mins = s => { const [a,b] = s.split(":").map(Number); return a*60+b; };
 function fromTermin(t){
@@ -186,7 +198,7 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   const writable = new Set(calendars.filter(c => c.writable).map(c => c.id));
   result.events = seen.filter(e => show.has(e.cal) && !mine.has(e.id)).map(e => {
     const v = fromEvent(e);
-    return Object.assign({ key:e.id+"@"+e.begin, ev:e.id, begin:e.begin, end:e.end, cal:e.cal, recurring:e.recurring, editable:writable.has(e.cal) && !e.recurring && !e.guests, last:lastDay(v) }, v, { title:v.title||"(ohne Titel)" });
+    return Object.assign({ key:e.id+"@"+e.begin, ev:e.id, begin:e.begin, end:e.end, cal:e.cal, color:e.color, series:seriesKey(e), recurring:e.recurring, editable:writable.has(e.cal) && !e.recurring && !e.guests, last:lastDay(v) }, v, { title:v.title||"(ohne Titel)" });
   }).filter(v => v.last >= today);
   return result;
 }
@@ -196,6 +208,6 @@ function lastDay(v){
   return iso(new Date(y, m-1, d, 0, (v.time ? mins(v.time) : 0) + Math.max(0, v.dur-1)));
 }
 
-const api = { fromEvent, toEvent, fromTermin, applyTermin, fromNotiz, applyNotiz, merge, run, lastDay, span, plain };
+const api = { fromEvent, toEvent, fromTermin, applyTermin, fromNotiz, applyNotiz, merge, run, lastDay, span, plain, colorName };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Kalender = api;
 })(this);
