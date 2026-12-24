@@ -188,6 +188,8 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 .chart .plot i.minus{background:var(--crit)}
 .chart .plot span{position:absolute;left:-4px;right:-4px;line-height:20px}
 .chart .cur{font-weight:600}.chart .cur i{opacity:1}
+.sec-h .amt{color:var(--fg)}
+.sec-h h3{font-size:1rem;font-weight:600}
 
 /* Meldung, Karten */
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 20px + var(--sab));background:var(--fg);color:var(--bg);padding:8px 16px;min-height:52px;border-radius:14px;font-size:.94rem;width:max-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:14px}
@@ -282,6 +284,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 
 <script src="mieweg.js"></script>
 <script src="kalender.js"></script>
+<script src="haus.js"></script>
 <script>
 (function(){
 "use strict";
@@ -1001,6 +1004,7 @@ function openForm(kind, existing, google){
     body.push(h("div",{class:"grid2"}, field("Kosten (€)", inp("cost","number",{inputmode:"decimal", step:"0.01", min:"0"})),
       field("Zahlweise", (()=>{ const s=h("select",{id:"f_interval"}, Object.entries(INTERVAL).map(([k,v])=>h("option",{value:k}, v.l))); s.value=it.interval||"monatlich"; s.addEventListener("change",()=>{ it.interval=s.value; }); return s; })())));
     extra.push(field("Wird abgebucht von", (()=>{ const s=h("select",{id:"f_account"}, [["","keinem Konto zuordnen"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l])=>h("option",{value:k},l))); s.value=it.account||""; s.addEventListener("change",()=>{ it.account=s.value; }); return s; })(), "Dann erscheinen die Kosten automatisch als Ausgabe in den Finanzen."));
+    extra.push(field("Hauskosten", houseSelect("f_haus", it), "Zählt dann in den Finanzen unter „Haus“ mit, auch ohne Konto."));
     body.push(h("div",{class:"grid2"}, field("Vertragsbeginn", inp("start","date")), field("Mindestlaufzeit (Monate)", inp("minTerm","number",{inputmode:"numeric", min:"0"}), "0 = jederzeit kündbar")));
     body.push(h("div",{class:"grid2"}, field("Verlängert sich um (Monate)", inp("renewal","number",{inputmode:"numeric", min:"0"}), "0 = danach monatlich kündbar"),
       field("Kündigungsfrist", h("div",{style:"display:flex;gap:6px"}, inp("notice","number",{inputmode:"numeric", min:"0", style:"width:70px;flex:none"}), (()=>{ const s=h("select",{id:"f_noticeUnit"}, [["monate","Monate"],["wochen","Wochen"],["tage","Tage"]].map(([k,l])=>h("option",{value:k},l))); s.value=it.noticeUnit||"monate"; s.addEventListener("change",()=>{ it.noticeUnit=s.value; updCalc(); }); return s; })()))));
@@ -1154,15 +1158,16 @@ function loadExamples(){
     { kind:"termin", title:"Zahnarzt Kontrolle", date:d(3), time:"08:30", endTime:"09:15", location:"Praxis Dr. Berger" },
     { kind:"termin", title:"Abendessen mit Familie", date:d(9), time:"19:00" },
     { kind:"vertrag", account:"privat", name:"Handyvertrag", provider:"Mobilfunkanbieter", category:"Telefon & Internet", cost:24.99, interval:"monatlich", start:start1, minTerm:24, renewal:1, notice:1, noticeUnit:"monate" },
-    { kind:"vertrag", account:"gemeinsam", name:"Hausratversicherung", provider:"Versicherer", category:"Versicherung", cost:89.40, interval:"jaehrlich", start:"2023-03-01", minTerm:12, renewal:12, notice:3, noticeUnit:"monate" },
+    { kind:"vertrag", account:"gemeinsam", haus:"Versicherung", name:"Hausratversicherung", provider:"Versicherer", category:"Versicherung", cost:89.40, interval:"jaehrlich", start:"2023-03-01", minTerm:12, renewal:12, notice:3, noticeUnit:"monate" },
     { kind:"vertrag", name:"Streaming-Abo", category:"Abo & Streaming", cost:13.99, interval:"monatlich", start:"2024-06-15", minTerm:0, renewal:0, notice:0, noticeUnit:"tage" },
     { kind:"notiz", type:"aufgabe", title:"Steuerunterlagen sortieren", due:d(2) },
     { kind:"notiz", type:"erinnerung", title:"Reifenwechsel buchen", due:d(5), dueTime:"10:00" },
     { kind:"notiz", type:"idee", title:"Balkon mit Hochbeet bepflanzen", body:"Tomaten, Kräuter, Erdbeeren. Maße vorher ausmessen." },
     { kind:"notiz", type:"gedanke", title:"Öfter am Wochenende wandern gehen" },
     { kind:"buchung", type:"einnahme", account:"privat", amount:3200, category:"Gehalt", note:"Gehalt", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 1), -2)), repeat:"monatlich" },
-    { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:1150, category:"Wohnen", note:"Miete", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 3), -2)), repeat:"monatlich" },
+    { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:1150, category:"Wohnen", haus:"Kredit oder Miete", note:"Miete", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 3), -2)), repeat:"monatlich" },
     { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:86.4, category:"Lebensmittel", note:"Wocheneinkauf", date: d(-2) },
+    { kind:"buchung", type:"ausgabe", account:"gemeinsam", amount:148.5, category:"Wohnen", haus:"Müll & Gemeindeabgaben", note:"Gemeindeabgaben", date: iso(addMonths(new Date(t.getFullYear(), t.getMonth(), 15), -4)), repeat:"quartal" },
     { kind:"buchung", type:"einnahme", account:"geschaeft", amount:1800, category:"Umsatz & Honorar", note:"Rechnung 2026-041", date: d(-5) },
     { kind:"buchung", type:"ausgabe", account:"geschaeft", amount:49.9, category:"Software & Technik", note:"Buchhaltungssoftware", date: d(-8) }
   ];
@@ -1175,16 +1180,20 @@ function removeExamples(){ Store.all().filter(i=>i.example).forEach(i=>Store.rem
 const ACCOUNTS = [["privat","Privatkonto"],["gemeinsam","Gemeinschaftskonto"],["geschaeft","Geschäftskonto"]];
 const accSettings = k => Store.items.get("konto-"+k) || { id:"konto-"+k, kind:"konto", account:k };
 const accName = k => (accSettings(k).label || "").trim() || (ACCOUNTS.find(a=>a[0]===k)||[k,k])[1];
+const isHouse = i => !!i.haus && (i.kind === "vertrag" || i.type === "ausgabe");
+const houseSelect = (id, it, onchange) => { const s = h("select",{id}, [["","nein"]].concat(Haus.TYPES.map(t=>[t,t])).map(([k,l])=>h("option",{value:k},l))); s.value = it.haus||""; s.addEventListener("change",()=>{ it.haus = s.value; if (onchange) onchange(); }); return s; };
 const REPEAT = { keine:["einmalig",0], monatlich:["monatlich",1], quartal:["vierteljährlich",3], halbjahr:["halbjährlich",6], jaehrlich:["jährlich",12] };
 const CAT_OUT = ["Wohnen","Lebensmittel","Haushalt","Mobilität","Versicherung","Abos & Verträge","Gesundheit","Kleidung","Freizeit","Urlaub","Bildung","Geschenke","Kinder","Steuern & Abgaben","Kredit & Sparen","Bürobedarf","Wareneinkauf","Software & Technik","Reisekosten","Werbung","Sonstiges"];
 const CAT_IN = ["Gehalt","Umsatz & Honorar","Erstattung","Zinsen & Dividenden","Kindergeld","Einzahlung","Geschenk","Verkauf","Sonstiges"];
 let finAcc = lsGet("lebensordner.finAcc") || "alle";
+let houseMode = Haus.MODES[lsGet("lebensordner.hausZeitraum")] ? lsGet("lebensordner.hausZeitraum") : "monat";
 let finMonth = (() => { const d = today(); d.setDate(1); return d; })();
 const sum = a => a.reduce((x,y)=>x+y,0);
 const money = n => (n<0?"−":"") + eur(Math.abs(n));
+// acc: ein Konto, "alle" oder "haus" (alle Hauskosten, egal von welchem Konto; Kategorie ist dann die Kostenart)
 function occurrences(from, to, acc){
   const out = [];
-  const inAcc = a => acc === "alle" || a === acc;
+  const inAcc = i => acc === "haus" ? isHouse(i) : acc === "alle" ? i.kind === "buchung" || !!i.account : i.account === acc;
   const expand = (base, months, end, push) => {
     if (!base) return;
     if (!months) { if (base >= from && base <= to && (!end || base <= end)) push(base); return; }
@@ -1196,15 +1205,15 @@ function occurrences(from, to, acc){
     }
   };
   Store.all("buchung").forEach(b => {
-    if (!inAcc(b.account)) return;
+    if (!inAcc(b)) return;
     const amt = (Number(b.amount)||0) * (b.type === "einnahme" ? 1 : -1);
-    expand(parse(b.date), (REPEAT[b.repeat]||REPEAT.keine)[1], parse(b.repeatEnd), d => out.push({ date:d, amount:amt, account:b.account, category:b.category||"Sonstiges", text:b.note||b.category||"", src:b, kind:"buchung", recurring: !!(REPEAT[b.repeat]||[0,0])[1] }));
+    expand(parse(b.date), (REPEAT[b.repeat]||REPEAT.keine)[1], parse(b.repeatEnd), d => out.push({ date:d, amount:amt, account:b.account, category: acc==="haus" ? b.haus : b.category||"Sonstiges", text:b.note||b.category||"", src:b, kind:"buchung", recurring: !!(REPEAT[b.repeat]||[0,0])[1] }));
   });
   Store.all("vertrag").forEach(c => {
-    if (!c.account || !inAcc(c.account)) return;
+    if (!inAcc(c)) return;
     const iv = INTERVAL[c.interval] || INTERVAL.monatlich;
     const end = c.cancelled ? parse(c.cancelledTo) : null;
-    expand(parse(c.start), iv.div, end, d => out.push({ date:d, amount:-(Number(c.cost)||0), account:c.account, category:"Abos & Verträge", text:c.name||"Vertrag", src:c, kind:"vertrag", recurring:true }));
+    expand(parse(c.start), iv.div, end, d => out.push({ date:d, amount:-(Number(c.cost)||0), account:c.account, category: acc==="haus" ? c.haus : "Abos & Verträge", text:c.name||"Vertrag", src:c, kind:"vertrag", recurring:true }));
   });
   return out.sort((a,b)=>b.date-a.date || a.amount-b.amount);
 }
@@ -1229,7 +1238,8 @@ function balanceChart(keys){
 const short = n => (n<0?"−":"") + (Math.abs(n)>=99999.5 ? Math.round(Math.abs(n)/1000).toLocaleString("de-DE")+" T" : Math.round(Math.abs(n)).toLocaleString("de-DE"));
 function vFinanzen(){
   const out = [];
-  const chips = h("div",{class:"chips"}, [["alle","Alle Konten"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l]) => h("button",{class:"chip", "aria-pressed": String(finAcc===k), onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }}, l)));
+  const chips = h("div",{class:"chips"}, [["alle","Alle Konten"],["haus","Haus"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l]) => h("button",{class:"chip", "aria-pressed": String(finAcc===k), onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }}, l)));
+  if (finAcc === "haus") return vHaus(chips);
   const from = new Date(finMonth), to = new Date(finMonth.getFullYear(), finMonth.getMonth()+1, 0);
   const occ = occurrences(from, to, finAcc);
   const inc = sum(occ.filter(o=>o.amount>0).map(o=>o.amount)), exp = -sum(occ.filter(o=>o.amount<0).map(o=>o.amount)), res = inc - exp;
@@ -1275,9 +1285,75 @@ function vFinanzen(){
     h("button",{class:"btn ghost sm", onclick:()=>exportCsv(new Date(finMonth.getFullYear(),0,1), new Date(finMonth.getFullYear(),11,31), "jahr")}, "Jahr "+finMonth.getFullYear()+" als CSV")));
   return { lead, body:out };
 }
+const housePayments = (from, to) => occurrences(from, to, "haus").map(o => ({ date:o.date, amount:-o.amount, type:o.category, src:o.src }));
+const openCost = src => src.kind==="vertrag" ? openForm("vertrag", src) : openBooking(src);
+const costName = src => src.kind==="vertrag" ? src.name||"Vertrag" : src.note||src.category||"Ausgabe";
+// Ausgabe oder Vertrag als Kostenposten: Betrag, Abstand der Zahlungen in Monaten und nächste Zahlung
+function houseCost(src){
+  const v = src.kind==="vertrag", months = v ? (INTERVAL[src.interval]||INTERVAL.monatlich).div : (REPEAT[src.repeat]||REPEAT.keine)[1];
+  const base = parse(v ? src.start : src.date), end = parse(v ? (src.cancelled ? src.cancelledTo : "") : src.repeatEnd), t = today();
+  let next = base;
+  for (let k = 1; months && next && next < t; k++) next = addMonths(base, k*months);
+  if (next && (next < t || (end && next > end))) next = null;
+  return { src, months, end, next, noStart: !base && !(v && src.cancelled), amount: Number(v ? src.cost : src.amount)||0 };
+}
+function houseChart(){
+  if (houseMode === "monat") return null;
+  const { from } = Haus.range(houseMode, finMonth), sub = houseMode==="jahr" ? "quartal" : "monat", step = Haus.MODES[sub][1], t = today();
+  const pts = Array.from({ length: houseMode==="jahr" ? 4 : 3 }, (_, n) => { const r = Haus.range(sub, addMonths(from, n*step));
+    return { l: sub==="monat" ? MO[r.from.getMonth()] : (n+1)+". Quartal", v: sum(housePayments(r.from, r.to).map(p=>p.amount)), cur: t>=r.from && t<=r.to }; });
+  const hi = Math.max(...pts.map(p=>p.v)); if (!hi) return null;
+  return h("section",null, h("h2",null, sub==="monat" ? "Nach Monaten" : "Nach Quartalen"), h("div",{class:"chart"}, pts.map(p => { const len = Math.max(2, p.v/hi*110);
+    return h("div",{class:p.cur?"cur":""}, h("div",{class:"plot"}, h("span",{style:"top:"+(110-len)+"px"}, short(p.v)), h("i",{style:"top:"+(130-len)+"px;height:"+len+"px"})), p.l); })));
+}
+function vHaus(chips){
+  const out = [], { from, to } = Haus.range(houseMode, finMonth), s = Haus.summary(housePayments(from, to), today());
+  const name = Haus.title(houseMode, finMonth), step = Haus.MODES[houseMode][1], word = Haus.MODES[houseMode][0];
+  const move = n => { finMonth = addMonths(finMonth, n*step); render(); };
+  const lead = h("div",null, h("div",{class:"big"}, eur(s.total)),
+    h("div",{class:"under"}, "Hauskosten im "+(houseMode==="jahr" ? "Jahr " : "")+name+(s.open ? ", davon "+eur(s.open)+" noch offen" : "")), chips);
+  const assign = h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:openHouseAssign}, "Ausgaben zuordnen"));
+  const costs = Store.all().filter(isHouse).map(houseCost);
+  if (!costs.length) return { lead, body:[h("div",{class:"empty"}, h("b",null,"Noch keine Hauskosten."), "Ordne bestehende Ausgaben und Verträge dem Haus zu, etwa Kredit, Strom, Grundsteuer oder Versicherung. Neue Ausgaben trägst du über das Plus ein. Hier siehst du dann, was das Haus im Monat, im Quartal und im Jahr kostet.", assign)] };
+  out.push(seg("Zeitraum", Object.entries(Haus.MODES).map(([k,[l]])=>[k,l]), houseMode, k=>{ houseMode = k; lsSet("lebensordner.hausZeitraum", k); render(); }));
+  out.push(h("div",{class:"monthnav"}, h("button",{type:"button", "aria-label":"Zurück: "+word, onclick:()=>move(-1)}, "‹"), h("b",null, name), h("button",{type:"button", "aria-label":"Weiter: "+word, onclick:()=>move(1)}, "›")));
+  const chart = houseChart(); if (chart) out.push(chart);
+  if (s.types.length) out.push(h("section",null, h("h2",null,"Nach Kostenart"), h("div",{class:"bars"}, s.types.map(({type,amount}) => h("div",{class:"bar"}, h("span",null,type), h("span",{class:"amt"}, eur(amount)), h("div",{class:"track"}, h("i",{style:"width:"+Math.max(2,Math.round(amount/s.types[0].amount*100))+"%"}))))),
+    h("details",{class:"more"}, h("summary",null, s.items.length===1 ? "1 Posten im Einzelnen" : s.items.length+" Posten im Einzelnen"), h("div",null, h("div",{class:"list"}, s.items.map(i => h("button",{class:"row", type:"button", onclick:()=>openCost(i.src)},
+      h("div",{class:"main"}, h("span",{class:"t"}, costName(i.src)), h("span",{class:"m"}, i.type+(i.count>1 ? ", "+i.count+" Zahlungen" : ""))), h("span",{class:"amt"}, eur(i.amount)))))))));
+  else out.push(h("div",{class:"empty"}, "In diesem Zeitraum fallen keine Hauskosten an."));
+  const r = Haus.recurring(costs);
+  if (r.groups.length) {
+    out.push(h("section",null, h("h2",null,"Regelmäßige Hauskosten"), h("div",{class:"sub"}, "Alle laufenden Zahlungen, im Schnitt pro"),
+      h("div",{class:"fin"}, [["Monat",r.month],["Quartal",r.quarter],["Jahr",r.year]].map(([l,v]) => h("div",null, h("span",null,l), h("b",null, eur(v)))))));
+    r.groups.forEach(g => out.push(h("section",null, h("div",{class:"sec-h"}, h("h3",null,g.label), h("span",{class:"amt"}, eur(g.total))),
+      h("div",{class:"list"}, g.items.map(c => h("button",{class:"row", type:"button", onclick:()=>openCost(c.src)},
+        h("div",{class:"main"}, h("span",{class:"t"}, costName(c.src)), h("span",{class:"m"}, c.src.haus+(c.noStart ? ", Vertragsbeginn fehlt, zählt oben noch nicht mit" : ", nächste Zahlung "+fmt(c.next))+(c.end ? ", endet "+fmt(c.end) : ""))),
+        h("span",{class:"amt"}, eur(c.amount))))))));
+  }
+  assign.append(h("button",{class:"btn ghost sm", type:"button", onclick:()=>exportCsv(from, to, houseMode)}, word+" als CSV"));
+  out.push(assign);
+  return { lead, body:out };
+}
+// Bestehende Ausgaben gesammelt dem Haus zuordnen, wahrscheinliche zuerst
+function openHouseAssign(){
+  closeSheet();
+  const likely = i => i.haus ? 0 : ["Wohnen","Energie"].includes(i.category) ? 1 : i.category==="Versicherung" ? 2 : 3;
+  const list = Store.all("vertrag").filter(c=>!c.cancelled || c.haus).concat(Store.all("buchung").filter(b => b.type==="ausgabe" && (b.haus || b.category==="Wohnen" || (b.repeat && b.repeat!=="keine"))))
+    .sort((a,b)=> likely(a)-likely(b) || costName(a).localeCompare(costName(b),"de"));
+  const row = i => { const c = houseCost(i), rhythm = i.kind==="vertrag" ? (INTERVAL[i.interval]||INTERVAL.monatlich).l : (REPEAT[i.repeat]||REPEAT.keine)[0];
+    const it = { haus:i.haus };
+    return field(costName(i)+", "+eur(c.amount)+" "+rhythm, houseSelect("h_"+i.id, it, ()=>Store.put(Object.assign({}, Store.items.get(i.id), { haus:it.haus }))), i.kind==="buchung" && !c.months ? "Ausgabe vom "+fmt(parse(i.date)) : null); };
+  const scrim = h("div",{class:"scrim a-finanzen", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-label":"Ausgaben zuordnen"}, h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null,"Was gehört zum Haus?"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Fertig")),
+    h("p",{class:"sub", style:"margin:0"}, list.length ? "Wähle bei jeder Ausgabe, die zum Haus gehört, die Kostenart. Andere einmalige Ausgaben ordnest du direkt in der Buchung zu." : "Es gibt noch keine Verträge oder Daueraufträge. Trage Hauskosten über das Plus ein."),
+    list.map(row)));
+  document.body.append(scrim);
+}
 function openBooking(existing){
   closeSheet();
-  const it = existing ? Object.assign({}, existing) : { id:uid(), kind:"buchung", type:"ausgabe", account: finAcc==="alle" ? "privat" : finAcc, date: iso(today()), repeat:"keine", category:"" };
+  const it = existing ? Object.assign({}, existing) : { id:uid(), kind:"buchung", type:"ausgabe", account: ACCOUNTS.some(a=>a[0]===finAcc) ? finAcc : "privat", date: iso(today()), repeat:"keine", category:"" };
+  if (!existing && finAcc==="haus") Object.assign(it, { category:"Wohnen", haus:"Sonstiges" });
   const catSel = h("select",{id:"b_category"});
   const fillCats = () => { catSel.textContent=""; const list = it.type==="einnahme" ? CAT_IN : CAT_OUT; catSel.append(h("option",{value:""},"Kategorie wählen")); list.forEach(c=>catSel.append(h("option",{value:c},c))); if (it.category && !list.includes(it.category)) catSel.append(h("option",{value:it.category}, it.category)); catSel.value = it.category||""; };
   catSel.addEventListener("change", ()=>{ it.category = catSel.value; });
@@ -1291,6 +1367,7 @@ function openBooking(existing){
   const endBox = field("Dauerauftrag endet am", (()=>{ const e=h("input",{type:"date", id:"b_repeatEnd"}); e.value=it.repeatEnd||""; e.addEventListener("input",()=>{ it.repeatEnd=e.value; }); return e; })(), "leer = läuft weiter");
   endBox.hidden = (it.repeat||"keine")==="keine";
   rep.addEventListener("change", ()=>{ it.repeat = rep.value; endBox.hidden = rep.value==="keine"; });
+  const houseBox = field("Hauskosten", houseSelect("b_haus", it), "Zählt dann unter „Haus“ mit."); houseBox.hidden = it.type==="einnahme";
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
   if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent = existing.repeat && existing.repeat!=="keine" ? "Ganzen Dauerauftrag löschen?" : "Wirklich löschen?"; return; } Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
   const form = h("form",{class:"sheet", role:"dialog", "aria-label":"Buchung", onsubmit:e=>{ e.preventDefault();
@@ -1300,10 +1377,11 @@ function openBooking(existing){
       delete it.example; Store.put(it); closeSheet(); toast(it.type==="einnahme" ? "Einnahme gespeichert" : "Ausgabe gespeichert"); }},
     h("div",{class:"grab"}),
     h("div",{class:"sec-h"}, h("h2",null, existing ? "Buchung" : "Neue Buchung"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
-    seg("Art", [["ausgabe","Ausgabe"],["einnahme","Einnahme"]], it.type, k=>{ it.type=k; it.category=""; fillCats(); }),
+    seg("Art", [["ausgabe","Ausgabe"],["einnahme","Einnahme"]], it.type, k=>{ it.type=k; it.category=""; fillCats(); houseBox.hidden = k==="einnahme"; }),
     field("Betrag (€)", amt),
     seg("Konto", ACCOUNTS.map(([k])=>[k, (accSettings(k).label||"").trim() || ({privat:"Privat",gemeinsam:"Gemeinsam",geschaeft:"Geschäft"})[k]]), it.account, k=>{ it.account=k; }),
     h("div",{class:"grid2"}, field("Datum", dt), field("Kategorie", catSel)),
+    houseBox,
     field("Beschreibung", note),
     field("Wiederholen (Dauerauftrag)", rep), endBox,
     existing && existing.repeat && existing.repeat!=="keine" ? h("small",{class:"sub"},"Änderungen gelten für alle Termine dieses Dauerauftrags. Für eine Änderung ab heute: Enddatum setzen und einen neuen Dauerauftrag anlegen.") : null,
@@ -1340,7 +1418,7 @@ async function exportCsv(from, to, label){
   lines.push("", [q("Summe Einnahmen"),"","","","",num(inc)].join(";"), [q("Summe Ausgaben"),"","","","",num(exp)].join(";"), [q("Ergebnis"),"","","","",num(inc+exp)].join(";"));
   const csv = "﻿" + lines.join("\r\n");
   const accPart = acc==="alle" ? "alle-konten" : acc;
-  const period = label==="jahr" ? String(from.getFullYear()) : from.getFullYear()+"-"+pad(from.getMonth()+1);
+  const period = label==="jahr" ? String(from.getFullYear()) : label==="quartal" ? from.getFullYear()+"-Q"+(from.getMonth()/3+1) : from.getFullYear()+"-"+pad(from.getMonth()+1);
   await shareText(csv, "lebensordner-"+accPart+"-"+period+".csv", "text/csv", "Buchungen "+period);
 }
 async function shareText(text, filename, mime, title){
