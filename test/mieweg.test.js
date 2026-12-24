@@ -56,3 +56,38 @@ test("Webinar Ü4 und Ü5: Parallelrechnung", () => {
 test("Webinar Ü6: Vertrag 1.048,12 ab Vertragsabschluss gerechnet", () => {
   assert.equal(M.contractual({base:1000, target:2026, mode:"index", oldIndex:122.6, newIndex:128.5, threshold:0, due:"2026-02-01"}).rent, 1048.12);
 });
+
+const K = {...old, base:800, month:3, mode:"clause", startIndex:133.8, threshold:5, strict:false, fixMonth:0, lag:1};
+test("Klausel, Webinar Ü4 und Ü5", () => {
+  const i = {...K, values:{[M.ym(2026,1)]:140.6}};
+  let r = M.compare(i); assert.deepEqual(r.rows[0], { april:2026, contract:840.66, ceiling:844.24, limited:false, rent:840.66 });
+  r = M.compare({...i, restricted:true}); assert.equal(r.rent, 825.63);
+});
+test("Klausel mit Fixmonat, Webinar Ü6", () => {
+  const r = M.compare({...K, base:1000, year:2023, month:12, startIndex:122.6, threshold:0, fixMonth:9, lag:5, values:{[M.ym(2024,9)]:123.6,[M.ym(2025,9)]:128.5}});
+  assert.deepEqual(r.clause.steps.map(s=>s.rent), [1008.16, 1048.12]);
+  assert.deepEqual(r.clause.steps.map(s=>s.due), [M.ym(2025,2), M.ym(2026,2)]);
+  assert.deepEqual(r.clause.missing, []); assert.equal(r.rows[0].contract, 1048.12);
+});
+test("Klausel: nach jeder Anpassung beginnt die Schwelle neu; erreicht und überschritten", () => {
+  const v = {}; [100,103,105,109,110.25,112].forEach((x,n) => v[M.ym(2025,2)+n] = x);
+  const i = {...K, year:2025, month:1, startIndex:100, values:v};
+  assert.deepEqual(M.clauseSteps(i).steps.map(s=>s.index), [105, 110.25]);
+  assert.deepEqual(M.clauseSteps({...i, strict:true}).steps.map(s=>s.index), [109]);
+});
+test("Klausel: gedeckelter Teil wird später nachgeholt, höchstens bis zum Vertragsbetrag", () => {
+  const vpi = {...M.VPI, 2026:M.VPI[2025]*1.03};
+  const r = M.compare({...K, base:1000, year:2024, month:9, target:2027, vpi, startIndex:100, values:{[M.ym(2026,1)]:105}});
+  assert.deepEqual(r.rows.map(x=>[x.contract,x.rent]), [[1050,1040.28],[1050,1050]]);
+});
+test("Klausel: Erhöhung nach dem 1. April zählt erst im Folgejahr, fehlende Monate werden gemeldet", () => {
+  const vpi = {...M.VPI, 2026:M.VPI[2025]*1.02};
+  const r = M.compare({...K, target:2027, vpi, lag:3, values:{[M.ym(2026,2)]:141}});
+  assert.deepEqual(r.rows.map(x=>x.contract), [800, 843.05]);
+  assert.equal(r.clause.open, true); assert.equal(r.clause.missing.length, 33);
+});
+test("Betragsklausel über mehrere Jahre", () => {
+  const vpi = {...M.VPI, 2026:M.VPI[2025]*1.02};
+  const r = M.compare({...old, target:2027, vpi, mode:"amount", amount:1030, due:"2026-07-01"});
+  assert.deepEqual(r.rows.map(x=>x.rent), [1000, 1030]);
+});

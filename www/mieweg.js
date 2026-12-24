@@ -60,6 +60,48 @@ function calculate(input){
   return { rent: limited ? max.rent : con.rent, max, contract:con, limited };
 }
 
-const api = { VPI, CAP, roundCent, yearStep, ceiling, contractual, calculate };
+/* Monate als fortlaufende Zahl: Jahr*12 + Monat-1 */
+const ym = (year, month) => year*12 + month-1;
+
+/* Indexklausel über die gesamte Laufzeit, ohne Rücksicht auf die Deckelung (Parallelrechnung, § 1 Abs 4).
+   year/month/startIndex: Bezugsmonat und Indexwert der letzten Anpassung bzw. des Abschlusses;
+   values: { ym: Indexwert }; fixMonth: nur dieser Monat wird verglichen, sonst jeder Monat;
+   strict: Schwelle muss überschritten statt erreicht sein; lag: Monate vom Indexmonat bis zur
+   Wirksamkeit laut Vertrag; target: letzter 1. April, der noch gebraucht wird. */
+function clauseSteps({ year, month, startIndex, values, threshold, strict, fixMonth, lag, target }){
+  const steps = [], missing = [], end = ym(target, 4) - lag;
+  let ref = startIndex, lastNeeded = null;
+  for (let m = ym(year, month)+1; m <= end; m++){
+    if (fixMonth && m%12 !== fixMonth-1) continue;
+    lastNeeded = m;
+    const index = values[m];
+    if (!(index > 0)) { missing.push(m); continue; }
+    const change = (index/ref - 1)*100, size = Math.abs(change);
+    if (size < EPS || (strict ? size <= threshold + EPS : size < threshold - EPS)) continue;
+    steps.push({ month:m, from:ref, index, change, due:m+lag });
+    ref = index;
+  }
+  return { steps, missing, open: lastNeeded != null && missing.includes(lastNeeded) };
+}
+
+/* Vertrag und Obergrenze für jeden 1. April bis `target`; es gilt jeweils der niedrigere Betrag.
+   mode: "mieweg" (nur Obergrenze), "amount" (amount, due) oder "clause" (siehe clauseSteps) */
+function compare(input){
+  const max = ceiling(input);
+  if (max.error) return max;
+  const { base, mode } = input;
+  const clause = mode === "clause" ? clauseSteps(input) : null;
+  if (clause) for (const s of clause.steps) s.rent = roundCent(base*s.index/input.startIndex);
+  const rows = max.rows.map(x => {
+    let contract = null;
+    if (mode === "amount") contract = contractual({ ...input, target:x.april }).rent;
+    if (clause) { const s = clause.steps.filter(s => s.due <= ym(x.april, 4)).pop(); contract = s ? s.rent : base; }
+    const limited = contract === null || contract > x.to;
+    return { april:x.april, contract, ceiling:x.to, limited, rent: limited ? x.to : contract };
+  });
+  return { rows, max, clause, rent: rows[rows.length-1].rent };
+}
+
+const api = { ym, clauseSteps, compare, VPI, CAP, roundCent, yearStep, ceiling, contractual, calculate };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MieWeG = api;
 })(this);
