@@ -13,6 +13,7 @@ Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, 
 - `www/index.html` – Oberfläche und App-Logik (HTML/CSS/JS, ohne Build-Schritt)
   - Zwei Designs („Ruhig“, „Farbig“) über `data-design` am `<html>`-Element, gespeichert unter `lebensordner.design`. Farben je Bereich stehen als `--t-*`, `--v-*`, `--n-*`, `--f-*` am Anfang des Stylesheets.
 - `www/mieweg.js` – Rechenlogik des Mietzins-Rechners nach dem MieWeG samt VPI-Jahreswerten (Tests: `npm test`). Jeden Jänner den neuen VPI-2020-Jahresdurchschnitt in `VPI` ergänzen.
+- `www/notartarif.js` – Rechenlogik des Notartarif-Rechners nach dem Notariatstarifgesetz (Tests: `npm test`). Setzt eine Verordnung nach § 35 NTG neue Beträge fest, `TARIF`, `FIX` und `STAND` anpassen.
 - `www/kalender.js` – Logik des Kalenderabgleichs ohne Oberfläche (Tests: `npm test`). Verknüpfungen und Einstellungen liegen unter `lebensordner.gcal.v1`, getrennt von den Einträgen.
 - `android/` – Capacitor-Android-Projekt
   - `CalendarPlugin.java`, `CalendarStore.java` – Zugriff auf den Kalender. `.github/workflows/kalender-test.yml` prüft ihn in einem Android-Emulator.
