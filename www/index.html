@@ -186,7 +186,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 .seg button{flex:1;min-width:0;min-height:42px;border:0;background:none;border-radius:10px;padding:6px 3px;font-size:.88rem;overflow-wrap:anywhere}
 .seg button[aria-pressed="true"]{background:var(--c);color:var(--o);font-weight:600}
 .toggle{display:flex;align-items:center;gap:10px;min-height:44px}
-.toggle input{flex:none;width:22px;height:22px;accent-color:var(--fg)}
+.toggle input{width:22px;height:22px;accent-color:var(--fg)}
 .calc{background:var(--acc-bg);border-radius:var(--r);padding:12px 14px;font-size:.94rem;display:flex;flex-direction:column;gap:4px}
 
 /* Finanzen */
@@ -305,7 +305,6 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <nav class="tabs" aria-label="Bereiche"><div class="in" id="tabs"></div></nav>
 
 <script src="mieweg.js"></script>
-<script src="notartarif.js"></script>
 <script src="kalender.js"></script>
 <script src="haus.js"></script>
 <script>
@@ -908,9 +907,6 @@ function vVertraege(){
   out.push(h("div",{class:"card"}, h("h2",null,"Mietzins-Rechner"),
     h("p",{class:"sub"},"Wertsicherung von Wohnungsmieten nach dem Mieten-Wertsicherungsgesetz (MieWeG): Wie hoch darf die Miete ab 1. April sein?"),
     h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openMieweg}, "Rechner öffnen"))));
-  out.push(h("div",{class:"card"}, h("h2",null,"Notartarif-Rechner"),
-    h("p",{class:"sub"},"Was kostet der Notar nach dem Notariatstarifgesetz (NTG)? Für Verträge, Beglaubigungen, Vollmachten und Verwahrung."),
-    h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openNotar}, "Rechner öffnen"))));
   return { lead, body:out };
 }
 function vNotizen(){
@@ -1585,102 +1581,6 @@ function openMieweg(){
     extra, vpiBox, result,
     h("p",{class:"sub", style:"margin:0"}, "Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025. Der Rechner prüft nicht, ob die Klausel im Vertrag wirksam ist, und ersetzt keine Rechtsberatung. ", h("a",{href:RIS_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
   drawKind(); drawMode(); draw();
-  const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
-  document.body.append(scrim);
-}
-
-/* ---------- Notartarif-Rechner (NTG), Rechenlogik in notartarif.js ---------- */
-const NOTAR_KEY = "lebensordner.notartarif";
-const NTG_URL = "https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10002267";
-function openNotar(){
-  closeSheet();
-  const N = window.NotarTarif;
-  let v = {}; try { v = JSON.parse(lsGet(NOTAR_KEY)||"{}") || {}; } catch(e){}
-  v = Object.assign({ kind:"18", basis:"wert", factor:"1", signatures:"", vat:true }, v);
-  const num = (key, extra) => { const el = h("input", Object.assign({ id:"nt_"+key, type:"number", inputmode:"decimal", step:"any", min:"0" }, extra||{})); el.value = v[key] ?? ""; el.addEventListener("input", ()=>{ v[key] = el.value===""?"":Number(el.value); draw(); }); return el; };
-  const whole = key => num(key, { inputmode:"numeric", step:"1", placeholder:"0" });
-  const select = (key, options) => { const el = h("select",{id:"nt_"+key}, options.map(([k,l])=>h("option",{value:k},l))); el.value = String(v[key]); el.addEventListener("change", ()=>{ v[key] = el.value; draw(); }); return el; };
-  const toggle = (key, label) => { const c = h("input",{type:"checkbox", id:"nt_"+key}); c.checked = !!v[key]; c.addEventListener("change", ()=>{ v[key] = c.checked; draw(); }); return h("label",{class:"toggle"}, c, label); };
-  const group = (...kids) => h("div",{style:"display:flex;flex-direction:column;gap:12px"}, ...kids);
-
-  const KIND_HINT = {
-    "18":"Auch Tausch, Vermögensteilung, Miete und Pacht, Gesellschaftsvertrag.",
-    "19":"Auch Kreditvertrag und Forderungsabtretung.",
-    "20":"Auch Vorrangseinräumung, Wertsicherung, Stundung und umfangreiche Vollmachten.",
-    "22":"Wenn etwa ein Vordruck genügt. Regelt die Vollmacht schon das Geschäft selbst, gilt § 20.",
-    "feil":"Als Wert zählt der Erlös. Kommt es nicht zum Verkauf, gib den halben Ausrufpreis ein.",
-    "23":"Weitere Vorlegungen und Meldeanfragen kosten zusätzlich Zeitgebühr, sie sind hier nicht enthalten.",
-    "24":"Die Gebühr deckt zwölf Monate ab.",
-    "zeit":"Wenn sich kein Wert bestimmen lässt.",
-    "ohne":"Trage unten ein, was du brauchst." };
-  const kindHint = h("small"), valueLabel = h("span"), valueHint = h("small");
-  const valueBox = h("label",{class:"field"}, valueLabel, num("value"), valueHint);
-  const runBox = h("div",{class:"grid2"}, field("Betrag im Monat (€)", num("monthly")), field("Dauer (Monate)", num("duration",{inputmode:"numeric"}), "Leer = unbefristet, dann zählen drei Jahre."));
-  const basisBox = group(field("Wert bemessen nach", select("basis",[["wert","Wert oder Betrag"],["laufend","Miete, Pacht, Dienst- oder Unterhaltsvertrag"],["gmbh","GmbH-Gründung, bis zu 4 natürliche Personen"],["gmbh500","GmbH-Gründung durch 1 Person, vereinfacht"],["unbestimmt","Wert nicht bestimmbar"]])), valueBox, runBox);
-  const timeBox = group(h("div",{class:"grid2"}, field("Dauer (Minuten)", num("minutes",{inputmode:"numeric"})),
-    field("Tätigkeit", select("factor",[["1","allgemein (1×)"],["3","Testament (3×)"],["4","Schenkung, Erbvertrag, Ehepakt (4×)"],["6","sonstiger Vertrag (6×)"],["8","Beschluss, Auslosung (8×)"]]))),
-    h("small",{class:"sub"},"Jede angefangene halbe Stunde zählt, auch Besprechungen, Vorarbeiten und Wege."));
-  const agrarBox = toggle("agrar","Land- oder Forstwirtschaft"), halfBox = toggle("half","Fertiger Entwurf oder Formblatt (halbe Gebühr)");
-  const halfHint = h("small",{class:"sub"},"§ 4: Notariatsakt nach fertigem Entwurf der Partei, Bekräftigung einer Privaturkunde oder Formblatt einer Behörde, Bank oder Versicherung.");
-  const raiseBox = field("Zuschlag für besonderen Aufwand (%)", num("raise",{max:"100", placeholder:"0"}), "§ 3 Abs. 1: bei ungewöhnlichem Umfang, Schwierigkeit, Verantwortung oder Zeitaufwand, höchstens 100 %.");
-  const monthsBox = field("Dauer der Verwahrung (Monate)", num("months",{inputmode:"numeric", placeholder:"12"}));
-  const travelBox = field("Wegzeit (Minuten)", whole("travel"), "Nur wenn der Notar auf Wunsch außer Haus kommt, Hin- und Rückweg zusammen.");
-  const result = h("div",{role:"status", style:"display:flex;flex-direction:column;gap:12px"});
-  const hint = text => result.append(h("div",{class:"calc"}, h("span",null,text)));
-
-  const line = (label, ref, amount) => h("div",{style:"display:flex;justify-content:space-between;gap:12px"},
-    h("span",null, label, ref ? h("span",{class:"sub"}, " "+ref) : null), h("b",{style:"white-space:nowrap;font-variant-numeric:tabular-nums"}, eur(amount)));
-  const euro = n => n.toLocaleString("de-DE")+" €";
-  const LABEL = { wert:()=>"Wertgebühr", half:()=>"Ermäßigung auf die Hälfte", raise:()=>"Zuschlag "+Math.min(100,v.raise).toLocaleString("de-DE")+" %",
-    months:x=>x.n===1 ? "1 weiterer Monat" : x.n+" weitere Monate", zeit:x=>"Zeitgebühr, "+x.n+" × ½ Stunde"+(x.f>1?" × "+x.f:""), sign:x=>x.n===1 ? "1 Beglaubigung" : x.n+" Beglaubigungen",
-    travel:x=>"Wegzeit, "+x.n+" × ½ Stunde", night:()=>"Zuschlag Nacht, Wochenende, Feiertag", copies:x=>"Beglaubigte Kopien, "+(x.n===1?"1 Seite":x.n+" Seiten"), pages:x=>"Schreibgebühr, "+(x.n===1?"1 Seite":x.n+" Seiten") };
-  function draw(){
-    lsSet(NOTAR_KEY, JSON.stringify(v));
-    const kind = N.KINDS[v.kind], needsBase = !!kind || v.signatures > 0;
-    kindHint.textContent = KIND_HINT[v.kind];
-    basisBox.hidden = !needsBase; runBox.hidden = v.basis!=="laufend"; valueBox.hidden = v.basis!=="wert" && v.basis!=="gmbh";
-    valueLabel.textContent = v.basis==="gmbh" ? "Stammkapital (€)" : "Wert (€)";
-    valueHint.textContent = v.basis==="gmbh" ? "Es zählt die Hälfte des Stammkapitals." : "Ohne Abzug von Schulden. Bei ungleichen Leistungen zählt die höhere, bei Teilungen das gesamte Vermögen.";
-    timeBox.hidden = v.kind!=="zeit"; travelBox.hidden = v.kind==="zeit"; monthsBox.hidden = v.kind!=="24";
-    agrarBox.hidden = !(kind && kind.agrar); halfBox.hidden = halfHint.hidden = !(kind && kind.half); raiseBox.hidden = !kind;
-    result.textContent = "";
-    if (kind && v.raise > 100) return hint("Der Zuschlag nach § 3 Abs. 1 darf höchstens 100 % betragen.");
-    const r = N.calculate(v);
-    if (r.error==="value") return hint(v.basis==="laufend" ? "Gib den Betrag im Monat ein, dann erscheint hier das Ergebnis." : v.basis==="gmbh" ? "Gib das Stammkapital ein, dann erscheint hier das Ergebnis." : "Gib den Wert ein, dann erscheint hier das Ergebnis.");
-    if (r.error==="unknown") return hint("Ohne bestimmbaren Wert fällt hier Zeitgebühr an. Wähle oben „Abrechnung nach Zeit“.");
-    if (r.error==="minutes") return hint("Gib die Dauer in Minuten ein, dann erscheint hier das Ergebnis.");
-    if (!r.items.length && !r.expenses) return hint("Trage unten Beglaubigungen, Seiten oder Wegzeit ein.");
-    result.append(h("div",{class:"total"}, h("span",null, v.vat ? "Gesamt mit USt" : "Gesamt ohne USt"), h("b",{id:"nt_result"}, eur(r.total))));
-    const box = h("div",{class:"calc"});
-    if (needsBase) box.append(h("span",{class:"sub"}, "Bemessungsgrundlage: "+(r.base===null ? "nicht bestimmbar" : eur(r.base))));
-    r.items.forEach(x => box.append(line(LABEL[x.id](x), x.ref, x.amount)));
-    if (v.vat && r.net) box.append(line("Summe netto", "", r.net), line("20 % Umsatzsteuer", "§ 10", r.vat));
-    if (r.expenses) box.append(line("Barauslagen", "§ 10", r.expenses));
-    result.append(box);
-    if (kind && r.rows.length) {
-      const steps = h("div",{class:"calc"});
-      r.rows.forEach(x => steps.append(
-        x.max ? h("span",null,"Höchstgebühr: "+eur(x.max)) : x.minus ? h("span",null,"Abzug nach Abs. 2: −"+eur(x.minus))
-        : x.from===undefined ? line(x.to===Infinity ? "Feste Gebühr der obersten Stufe" : "Bis "+euro(x.to), "", x.sum)
-        : line((x.to===Infinity ? "Über "+euro(x.from) : euro(x.from)+" bis "+euro(x.to))+": "+(x.je==="stufe" ? "einmal" : x.n+"\u00a0×")+"\u00a0"+eur(x.add), "", x.sum)));
-      result.append(h("details",null, h("summary",{class:"label", style:"min-height:44px;display:flex;align-items:center;cursor:pointer"},"Rechenweg der Wertgebühr anzeigen"), steps));
-    }
-  }
-  const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Notartarif-Rechner"},
-    h("div",{class:"grab"}),
-    h("div",{class:"sec-h"}, h("h2",null,"Notartarif-Rechner"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
-    h("label",{class:"field"}, h("span",null,"Was macht der Notar?"), select("kind",[["18","Kauf, Schenkung, Vertrag (§ 18)"],["19","Darlehen, Pfand, Bürgschaft (§ 19)"],["20","Löschung, einseitige Erklärung (§ 20)"],["22","Einfache Vollmacht, Quittung (§ 22)"],["feil","Freiwillige Versteigerung (§ 20a)"],["23","Protest, z. B. Wechsel (§ 23)"],["24","Verwahrung, Treuhand (§ 24)"],["zeit","Abrechnung nach Zeit (§ 26)"],["ohne","Nur Beglaubigung, Kopien, Wegzeit"]]), kindHint),
-    basisBox, timeBox, monthsBox, group(agrarBox, halfBox, halfHint), raiseBox,
-    h("div",{class:"label"},"Dazu kommen"),
-    h("label",{class:"field"}, h("span",null,"Beglaubigte Unterschriften"), whole("signatures"), h("small",null,"Gleichzeitig auf einem Schriftstück: Ab der zweiten kostet jede die Hälfte.")),
-    h("div",{class:"grid2"}, field("Kopien (Seiten)", whole("copies")), field("Schreibgebühr (Seiten)", whole("pages"))),
-    h("small",{class:"sub"},"Kopien: Beglaubigung, dass Kopie und Original übereinstimmen. Schreibgebühr: für jede geschriebene Seite."),
-    toggle("double","Fremdsprachige Texte oder Ziffernausweise (doppelte Seitengebühr)"),
-    travelBox, toggle("night","Zwischen 18 und 8 Uhr, Samstag, Sonntag, Feiertag (+50 %)"),
-    field("Barauslagen (€)", num("expenses",{placeholder:"0"}), "z. B. Gerichtsgebühren, Porto, Fahrtkosten. Werden ohne weitere Umsatzsteuer dazugezählt."),
-    toggle("vat","20 % Umsatzsteuer einrechnen"), result,
-    h("p",{class:"sub", style:"margin:0"}, "Grundlage: Notariatstarifgesetz (NTG), Beträge seit "+N.STAND+" (BGBl. II Nr. 132/2023). Nicht enthalten sind Grunderwerbsteuer, Grundbuchseingaben und Verlassenschaften. Vereinbart ihr ein eigenes Honorar, kann die Rechnung abweichen. Keine Rechtsberatung. ", h("a",{href:NTG_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
-  draw();
   const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
   document.body.append(scrim);
 }
