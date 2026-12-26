@@ -192,7 +192,17 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 .tarif th{text-align:left;font-weight:600;color:var(--muted)}
 .tarif th,.tarif td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .tarif th:last-child,.tarif td:last-child{text-align:right}
-.tarif .on td{background:var(--acc-bg);color:var(--accent);font-weight:600}
+.gebuehren{overflow:auto;max-height:70vh;border:1px solid var(--muted);border-radius:8px}
+.gebuehren table{border-collapse:separate;border-spacing:0;font-size:.84rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gebuehren th,.gebuehren td{padding:7px 9px;text-align:right;background:var(--bg);border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.gebuehren thead{position:sticky;top:0;z-index:2}
+.gebuehren thead th{text-align:center;padding:5px 9px;font-weight:600}
+.gebuehren thead tr:last-child th{font-weight:400}
+.gebuehren tr > :first-child[rowspan],.gebuehren tbody th{position:sticky;left:0;z-index:1;text-align:right;border-right:2px solid var(--muted)}
+.gebuehren .g{border-left:2px solid var(--muted)}
+.gebuehren tbody tr:nth-child(odd) > *{background:var(--acc-bg)}
+.gebuehren tbody tr.on > *{background:var(--c);color:var(--o);font-weight:600}
+.gebuehren sup{font-size:.7em;margin-left:2px}
 
 /* Finanzen */
 .monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -1634,7 +1644,7 @@ function openNotar(){
     const ready = !needsValue || v.value>0;
     const r = ready ? N.calculate({ kind:v.kind, value:Number(v.value), persons:sign?count("persons"):0, documents:count("documents"), sheets:count("sheets"),
       pages:copy?count("pages"):0, double:v.double, copies:v.copies, late:v.late, minutes:count("minutes") }) : null;
-    drawTable(r && r.step);
+    drawTable(r && r.base);
     if (!ready) return hint(v.kind==="gmbh" ? "Gib das Stammkapital ein, dann erscheint hier das Ergebnis." : "Gib den Wert des Geschäfts ein, dann erscheint hier das Ergebnis.");
     if (!r.items.length) return hint("Gib an, wie viele Unterschriften oder Seiten beglaubigt werden.");
     const NAMES = { first:"Unterschrift, erste Person", more:"Unterschrift, weitere Person", pages:"Kopie beglaubigen, je Seite", writing:"Schreibgebühr, je Seite", way:"Weg, je halbe Stunde" };
@@ -1651,21 +1661,26 @@ function openNotar(){
   const range = s => s===N.STEPS[top] ? "über "+whole(s.from) : s.from ? "über "+whole(s.from)+" bis "+whole(s.to) : "bis "+whole(s.to);
   const tbl = (head, rows) => h("table",{class:"tarif"}, h("thead",null, h("tr",null, head.map(t=>h("th",{scope:"col"},t)))),
     h("tbody",null, rows.map(([on,...cells])=>h("tr",{class:on?"on":null, "aria-current":on?"true":null}, cells.map(c=>h("td",null,c))))));
-  let allOpen = false;
-  function drawTable(cur){
-    const all = h("details",{class:"more"}, h("summary",null,"Alle "+N.STEPS.length+" Stufen"),
-      h("div",null, tbl(["Wert","1. Person","jede weitere"], N.STEPS.map(s=>[s===cur, range(s), cent(s.fee), cent(N.roundUp(s.fee/2))]))));
-    all.open = allOpen; all.addEventListener("toggle", ()=>{ allOpen = all.open; });
-    let from = 0;
-    const tiers = N.TIERS.map((t,i) => {
-      const steps = N.STEPS.filter(s=>s.tier===i), a = steps[0].fee, b = steps[steps.length-1].fee, last = i===N.TIERS.length-1;
-      const row = [cur && cur.tier===i, from ? "über "+whole(from)+(last ? "" : " bis "+whole(t.to)) : "bis "+whole(t.to),
-        t.step ? "+ "+cent(t.add)+" je "+whole(t.step) : "fix", a===b ? cent(a) : cent(a)+" bis "+cent(b)];
-      from = t.to; return row;
-    });
-    table.replaceChildren(h("h2",null,"Tarifübersicht"), h("div",{class:"label"},"Unterschrift, erste Person (§ 25)"),
-      tbl(["Wert","Steigerung","Gebühr"], tiers),
-      h("div",{class:"sub"},"Wert nicht bestimmbar: "+cent(N.stepFor(N.UNKNOWN).fee)+". Mehr als "+cent(N.STEPS[top].fee)+" je Unterschrift werden es ohne Zuschlag nie. Angefangene Schritte zählen voll."), all,
+  const amount = c => (c/100).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const rows = N.overview(), COUNT = ["eine Unterschrift","zwei Unterschriften","drei Unterschriften","vier Unterschriften","fünf Unterschriften"];
+  let scrolled = 0;
+  function drawTable(base){
+    // über der letzten Zeile bleibt der Notar gleich, das Gericht steigt weiter: dann keine Zeile hervorheben
+    const cur = base>0 ? rows.find(r=>base<=r.to) : null;
+    const big = h("div",{class:"gebuehren", tabindex:"0", role:"region", "aria-label":"Beglaubigungsgebühren, seitlich verschiebbar"}, h("table",null,
+      h("thead",null,
+        h("tr",null, h("th",{scope:"col", rowspan:"3"},"Bemessungs-", h("br"), "grundlage", h("br"), "bis inklusive"), h("th",{scope:"col", rowspan:"3"},"Notar", h("br"), "netto"), h("th",{colspan:"10", scope:"colgroup"},"Gleichzeitig abgegebene Unterschriften (Bruttopreise)")),
+        h("tr",null, COUNT.map(c=>h("th",{colspan:"2", scope:"colgroup", class:"g"}, c))),
+        h("tr",null, COUNT.flatMap(()=>[h("th",{scope:"col", class:"g"},"Notar", h("sup",null,"x)")), h("th",{scope:"col"},"Gericht", h("sup",null,"xx)"))]))),
+      h("tbody",null, rows.map(r=>h("tr",{class:r===cur?"on":null, "aria-current":r===cur?"true":null}, h("th",{scope:"row"}, amount(r.to*100)), h("td",null, amount(r.net)),
+        r.cols.flatMap(c=>[h("td",{class:"g"}, amount(c.notary)), h("td",null, amount(c.court))]))))));
+    big.addEventListener("scroll", ()=>{ scrolled = big.scrollLeft; });
+    const left = scrolled;
+    table.replaceChildren(h("div",null, h("h2",null,"Beglaubigungsgebühren"), h("div",{class:"sub"},"Stand 1. August 2026, alle Beträge in Euro. Zum Vergleichen seitlich wischen.")),
+      big,
+      h("div",{class:"sub"}, h("div",null,"x) inkl. 20 % USt und "+cent(N.STAMP)+" Bundesgebühr für einen Bogen (§ 14 TP 13 GebG)"), h("div",null,"xx) nach TP 11 lit. a GGG samt "+cent(N.COURT.once)+" Zusatzgebühr (Anm. 7a), ohne USt")),
+      h("div",{class:"sub"},"Über "+whole(rows[rows.length-1].to)+" steigt die Gebühr beim Notar nicht mehr. Beim Gericht kommen je angefangene weitere "+whole(N.COURT.step)+" noch "+cent(N.COURT.add)+" pro Unterschrift dazu."),
+      h("div",{class:"sub"},"Ist der Wert nicht bestimmbar, gilt beim Notar die Zeile "+whole(N.UNKNOWN)+". Beim Gericht sind es dann "+cent(N.COURT.unknown)+" je Unterschrift plus Zusatzgebühr."),
       h("div",{class:"label"},"Weitere Tarife"),
       tbl(["Leistung","Gebühr"], [
         [0,"Jede weitere Person auf demselben Schriftstück (§ 25)","die Hälfte"],
@@ -1677,14 +1692,15 @@ function openNotar(){
         [0,"18 bis 8 Uhr, Samstag, Sonntag, Feiertag (§ 3)","+ 50 % auf Wert- und Zeitgebühr"],
         [0,"Besonders aufwendig oder schwierig (§ 3)","bis zum Doppelten"],
         [0,"Bundesgebühr je Bogen, nur Unterschriften (§ 14 TP 13 GebG)",cent(N.STAMP)]]),
-      h("div",{class:"sub"},"Notartarife ohne Umsatzsteuer, gültig seit 1. Mai 2023. Einzelbeträge werden auf 10 Cent aufgerundet (§ 11)."));
+      h("div",{class:"sub"},"Notartarife ohne Umsatzsteuer, gültig seit 1. Mai 2023."));
+    big.scrollLeft = left;
   }
   const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Notartarif-Rechner"},
     h("div",{class:"grab"}),
     h("div",{class:"sec-h"}, h("h2",null,"Notartarif: Beglaubigung"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
     field("Was wird beglaubigt?", select("what",[["unterschrift","Unterschriften"],["kopie","Kopien"],["beides","Unterschriften und Kopien"]])),
     inputs, result, table,
-    h("p",{class:"sub", style:"margin:0"}, "Grundlage: Notariatstarifgesetz (NTG), Beträge laut BGBl. II Nr. 132/2023. Nicht enthalten sind Fahrtkosten, andere Barauslagen und das Verfassen von Urkunden. Der Rechner ersetzt keine Auskunft des Notariats. ", h("a",{href:NTG_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
+    h("p",{class:"sub", style:"margin:0"}, "Grundlage: Notariatstarifgesetz (NTG), Beträge laut BGBl. II Nr. 132/2023, und Gerichtsgebührengesetz (GGG), Beträge laut BGBl. II Nr. 227/2026. Tabelle nach dem Muster der Österreichischen Notariatskammer. Nicht enthalten sind Fahrtkosten, andere Barauslagen und das Verfassen von Urkunden. Der Rechner ersetzt keine Auskunft des Notariats. ", h("a",{href:NTG_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
   drawInputs(); draw();
   const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
   document.body.append(scrim);

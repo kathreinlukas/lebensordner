@@ -15,10 +15,10 @@ test("Stufen schließen lückenlos aneinander an", () => {
   assert.equal(N.STEPS.length, 25);
   N.STEPS.slice(1).forEach((s,i) => { assert.equal(s.from, N.STEPS[i].to); assert.ok(s.fee > N.STEPS[i].fee); });
 });
-test("weitere Personen zahlen die Hälfte, aufgerundet auf 10 Cent", () => {
+test("weitere Personen zahlen die Hälfte, ohne Aufrundung wie in der Tabelle der Notariatskammer", () => {
   const r = N.calculate({ kind:"wert", value:1000, persons:3, sheets:1 });
-  assert.deepEqual(r.items.map(i=>[i.key,i.count,i.each]), [["first",1,690],["more",2,350]]);
-  assert.equal(r.net, 1390); assert.equal(r.vat, 278); assert.equal(r.stamp, 2100); assert.equal(r.total, 3768);
+  assert.deepEqual(r.items.map(i=>[i.key,i.count,i.each]), [["first",1,690],["more",2,345]]);
+  assert.equal(r.net, 1380); assert.equal(r.vat, 276); assert.equal(r.stamp, 2100); assert.equal(r.total, 3756);
 });
 test("Bemessungsgrundlage: unbestimmt, GmbH und Einpersonen-GmbH", () => {
   assert.equal(N.calculate({ kind:"unbestimmt", persons:1 }).net, 360);
@@ -32,5 +32,18 @@ test("Kopien: je Seite, fremdsprachig doppelt, ohne Zuschlag und Bundesgebühr",
 test("außerhalb der Kanzleizeit um die Hälfte mehr, Weg je angefangene halbe Stunde", () => {
   const r = N.calculate({ kind:"wert", value:1000, persons:1, late:true, minutes:31 });
   assert.deepEqual(r.items.map(i=>[i.key,i.count,i.each]), [["first",1,1040],["way",2,1940]]);
+});
+test("Übersicht entspricht der Tabelle der Notariatskammer (Stand Juli 2025)", () => {
+  const old = { steps:[[360,434],[730,860],[3630,1800],[7270,3600],[36340,5500],[72670,7500]], step:72670, add:3600, once:2300 };
+  const rows = N.overview(old), row = to => { const r = rows.find(x => x.to === to); return [r.net, ...r.cols.flatMap(c => [c.notary, c.court])]; };
+  assert.equal(rows.length, 28);
+  assert.deepEqual(row(360), [280,2436,2734,2604,3168,2772,3602,2940,4036,3108,4470]);
+  assert.deepEqual(row(3630), [690,2928,4100,3342,5900,3756,7700,4170,9500,4584,11300]);
+  assert.deepEqual(row(7270), [1410,3792,5900,4638,9500,5484,13100,6330,16700,7176,20300]);
+  assert.deepEqual(row(36340), [4290,7248,7800,9822,13300,12396,18800,14970,24300,17544,29800]);
+  assert.deepEqual(row(726730), [17700,23340,45800,33960,89300,44580,132800,55200,176300,65820,219800]);
+});
+test("Gerichtsgebühr seit 1.8.2026", () => {
+  assert.equal(N.courtFee(360,1), 2859); assert.equal(N.courtFee(72670,2), 18200); assert.equal(N.courtFee(72671,1), 14100);
 });
 test("ohne Tätigkeit keine Gebühr", () => assert.equal(N.calculate({ minutes:60, sheets:2 }).total, 0));
