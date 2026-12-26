@@ -307,7 +307,6 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <script src="mieweg.js"></script>
 <script src="kalender.js"></script>
 <script src="haus.js"></script>
-<script src="gktg.js"></script>
 <script>
 (function(){
 "use strict";
@@ -908,9 +907,6 @@ function vVertraege(){
   out.push(h("div",{class:"card"}, h("h2",null,"Mietzins-Rechner"),
     h("p",{class:"sub"},"Wertsicherung von Wohnungsmieten nach dem Mieten-Wertsicherungsgesetz (MieWeG): Wie hoch darf die Miete ab 1. April sein?"),
     h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openMieweg}, "Rechner öffnen"))));
-  out.push(h("div",{class:"card"}, h("h2",null,"Notargebühren-Rechner"),
-    h("p",{class:"sub"},"Gebühr des Notars als Gerichtskommissär nach dem Gerichtskommissionstarifgesetz (GKTG): Was kostet das Verlassenschaftsverfahren?"),
-    h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openGktg}, "Rechner öffnen"))));
   return { lead, body:out };
 }
 function vNotizen(){
@@ -1585,64 +1581,6 @@ function openMieweg(){
     extra, vpiBox, result,
     h("p",{class:"sub", style:"margin:0"}, "Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025. Der Rechner prüft nicht, ob die Klausel im Vertrag wirksam ist, und ersetzt keine Rechtsberatung. ", h("a",{href:RIS_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
   drawKind(); drawMode(); draw();
-  const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
-  document.body.append(scrim);
-}
-
-/* ---------- Notargebühren-Rechner (GKTG), Rechenlogik in gktg.js ---------- */
-const GKTG_KEY = "lebensordner.gktg";
-const GKTG_URL = "https://ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10002206";
-const GKTG_ACTS = [["abhandlung","Verlassenschaftsverfahren, gesamt"],["todesfall","nur Todesfallaufnahme"],["sperre","nur Sperre oder Versiegelung"],["protokoll","nur Übernahmeprotokoll, Amtsbestätigung oder Europäisches Nachlasszeugnis"],["inventar","nur Inventar"],["sonstige","nur andere Amtshandlung, z. B. Erbantrittserklärung, Schätzung"],["unterbleiben","Abhandlung unterbleibt oder Überlassung an einen Gläubiger"],["sicherung","Sicherung bei ausländischer Zuständigkeit"],["andere","außerhalb der Verlassenschaft: Inventar, Rechnung, Vermögensteilung"],["pruefung","außerhalb der Verlassenschaft: Prüfung einer Rechnung"]];
-const GKTG_ZEIT = [["todesfall","Todesfallaufnahme"],["sperre","Sperre oder Versiegelung"],["protokoll","Übernahmeprotokoll oder Amtsbestätigung"],["inventar","Inventar"],["sonstige","andere Amtshandlung"]];
-function openGktg(){
-  closeSheet();
-  const G = window.GKTG;
-  let v = {}; try { v = JSON.parse(lsGet(GKTG_KEY)||"{}") || {}; } catch(e){}
-  v = Object.assign({ act:"abhandlung", land:"nein", tfa:"nein", unzeit:"nein" }, v);
-  const num = (key, extra) => { const el = h("input", Object.assign({ id:"gk_"+key, type:"number", inputmode:"decimal", step:"any", min:"0" }, extra||{})); el.value = v[key] ?? ""; el.addEventListener("input", ()=>{ v[key] = el.value===""?"":Math.max(0, Number(el.value)); draw(); }); return el; };
-  const select = (key, options, after) => { const el = h("select",{id:"gk_"+key}, options.map(([k,l])=>h("option",{value:k},l))); if (!options.some(o=>o[0]===v[key])) v[key] = options[0][0]; el.value = v[key]; el.addEventListener("change", ()=>{ v[key] = el.value; if (after) after(); draw(); }); return el; };
-  const yesNo = [["nein","nein"],["ja","ja"]];
-  const extra = h("div",{style:"display:flex;flex-direction:column;gap:12px"}), result = h("div",{role:"status", style:"display:flex;flex-direction:column;gap:12px"});
-
-  function drawExtra(){
-    const all = v.act==="abhandlung"; extra.textContent = "";
-    if (!G.ACTS[v.act].ausserhalb) extra.append(field("Hauptsächlich land- oder forstwirtschaftliche Liegenschaften", select("land", yesNo), "Nur „ja“, wenn der Verstorbene sie überwiegend selbst bewirtschaftet hat."));
-    if (all) extra.append(field("Todesfallaufnahme durch einen anderen Notar", select("tfa", yesNo)));
-    extra.append(field("Abends, nachts, am Wochenende oder Feiertag", select("unzeit", all ? [["nein","nein"]].concat(GKTG_ZEIT) : yesNo), "18 bis 8 Uhr, Samstag, Sonntag, Feiertag, wenn gerechtfertigt oder von der Partei verlangt."+(all ? " Wähle die betroffene Amtshandlung." : "")),
-      field("Erhöhung wegen besonderen Aufwands (%)", num("erhoehung",{max:"100", placeholder:"0"}), "Nur auf Antrag des Notars, höchstens 100 % (doppelte Gebühr)."));
-  }
-  const line = (label, amount, sub) => h("div",{class:"calc"}, h("span",null, label+": ", h("b",null, (amount<0?"−":"")+eur(Math.abs(amount)))), sub ? h("span",{class:"sub"}, sub) : null);
-  function draw(){
-    lsSet(GKTG_KEY, JSON.stringify(v)); result.textContent = "";
-    const hint = text => result.append(h("div",{class:"calc"}, h("span",null,text)));
-    if (!(v.vermoegen>0) && !(v.unternehmen>0)) return hint("Gib das Vermögen ein, dann erscheint hier die Gebühr.");
-    const r = G.calculate({ act:v.act, vermoegen:v.vermoegen||0, unternehmen:v.unternehmen||0, schulden:v.schulden||0, erhoehung:v.erhoehung||0,
-      land:v.land==="ja", fremdeTodesfall:v.tfa==="ja", unzeit:v.unzeit==="nein" ? null : v.unzeit });
-    if (r.frei) return hint("Bis 40 € fällt keine Gebühr an (§ 7). Das gilt nicht, wenn es nur um einen Teil eines größeren Vermögens geht.");
-    result.append(h("div",{class:"total"}, h("span",null,"Gebühr mit Umsatzsteuer"), h("b",{id:"gk_result"}, eur(r.brutto))),
-      h("div",{class:"sub"}, eur(r.netto)+" zuzüglich "+eur(r.ust)+" Umsatzsteuer ("+G.UST+" %)"),
-      h("div",{class:"label"},"Rechenweg"),
-      line("Bemessungsgrundlage", r.wert, v.unternehmen>0 ? "Unternehmen nach Abzug seiner Schulden, mindestens ein Viertel seines Werts (§ 3)" : "ohne Abzug von Schulden (§ 3)"));
-    r.rows.forEach(x => result.append(
-      x.key==="grund" ? line("Gebühr nach "+x.par, x.betrag, x.satz!==100 ? x.satz+" % der Gebühr nach § "+x.tarif+" ("+eur(x.voll)+")" : null)
-      : x.key==="kuerzung" ? line("Todesfallaufnahme durch anderen Notar", x.betrag, "Kürzung nach § 14 Abs. 3")
-      : x.key==="erhoehung" ? line("Erhöhung um "+x.satz.toLocaleString("de-DE")+" %", x.betrag, "§ 5 Abs. 1")
-      : x.key==="unzeit21" ? line("Zuschlag für die Uhrzeit", x.betrag, "halbe Gebühr für: "+GKTG_ZEIT.find(z=>z[0]===x.act)[1]+" (§ 21)")
-      : line("Zuschlag für die Uhrzeit", x.betrag, "50 % (§ 5 Abs. 2)")));
-    hint("Nicht enthalten: Gerichtsgebühren, Barauslagen, Geldverwahrung, Wegzeiten, beglaubigte Abschriften und Grundbuchsanträge.");
-    if (v.act!=="abhandlung" && !G.ACTS[v.act].ausserhalb) hint("Mehrere Amtshandlungen im selben Verfahren dürfen zusammen nicht mehr kosten als das gesamte Verfahren nach § 13 (§ 19).");
-    hint("Bei schwer verschuldetem Vermögen kann das Gericht die Gebühr in Härtefällen bis auf die Hälfte senken (§ 6).");
-  }
-  const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Notargebühren-Rechner"},
-    h("div",{class:"grab"}),
-    h("div",{class:"sec-h"}, h("h2",null,"Notargebühren (GKTG)"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
-    field("Amtshandlung", select("act", GKTG_ACTS, drawExtra)),
-    field("Vermögen (€)", num("vermoegen"), "Wert laut Inventar oder Vermögenserklärung, ohne Schulden abzuziehen und ohne Unternehmen. Bei nachträglich aufgetauchtem Vermögen meist nur dieses."),
-    h("div",{class:"grid2"}, field("Unternehmen (€)", num("unternehmen",{placeholder:"keines"})), field("Dessen Schulden (€)", num("schulden",{placeholder:"0"}))),
-    h("small",{class:"sub"},"Auch Gesellschaftsanteile, mit den anteiligen Schulden. Börsenotierte Aktien gehören mit dem Kurswert zum Vermögen."),
-    extra, result,
-    h("p",{class:"sub", style:"margin:0"}, "Grundlage: GKTG mit den Beträgen aus BGBl. II Nr. 133/2023, für Amtshandlungen, die nach dem 30.4.2023 enden. Verbindlich bestimmt das Gericht die Gebühr. ", h("a",{href:GKTG_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
-  drawExtra(); draw();
   const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
   document.body.append(scrim);
 }
