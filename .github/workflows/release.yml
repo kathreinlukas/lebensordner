@@ -1,4 +1,4 @@
-name: APK bauen und veröffentlichen
+name: Apps bauen und veröffentlichen
 
 on:
   push:
@@ -9,13 +9,20 @@ on:
         description: "Version, z. B. 1.0.1 (leer = Testbuild)"
         required: false
         default: ""
+      nur_test:
+        description: "Nur bauen, nicht veröffentlichen"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.ver.outputs.name }}
+      release: ${{ steps.ver.outputs.release }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,7 +43,7 @@ jobs:
             V="${GITHUB_REF_NAME#v}"
           elif [ -n "${{ inputs.version }}" ]; then
             V="${{ inputs.version }}"
-            echo "release=1" >> "$GITHUB_OUTPUT"
+            if [ "${{ inputs.nur_test }}" != "true" ]; then echo "release=1" >> "$GITHUB_OUTPUT"; fi
           else
             V="0.0.${GITHUB_RUN_NUMBER}"
           fi
@@ -81,21 +88,68 @@ jobs:
             cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Lebensordner-${{ steps.ver.outputs.name }}.apk"
           fi
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Lebensordner-*.apk
+          if-no-files-found: error
+
+  laptop:
+    needs: android
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: laptop/package-lock.json
+
+      - name: Update-Quelle eintragen
+        run: sed -i "s#__UPDATE_REPO__#${GITHUB_REPOSITORY}#" www/index.html
+
+      - name: Installationsdatei bauen
+        working-directory: laptop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm ci
+          npm version "${{ needs.android.outputs.name }}" --no-git-tag-version --allow-same-version
+          npm run dist
+
+      - name: Fertige App einmal starten
+        working-directory: laptop
+        run: node test/start.js dist/win-unpacked/Lebensordner.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laptop
+          path: laptop/dist/Lebensordner-*-Setup.exe
+          if-no-files-found: error
+
+  veroeffentlichen:
+    needs: [android, laptop]
+    if: needs.android.outputs.release == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dateien
+
       - name: Release veröffentlichen
-        if: steps.ver.outputs.release == '1'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ver.outputs.name }}
-          name: Lebensordner ${{ steps.ver.outputs.name }}
+          tag_name: v${{ needs.android.outputs.name }}
+          name: Lebensordner ${{ needs.android.outputs.name }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: Lebensordner-${{ steps.ver.outputs.name }}.apk
+          files: dateien/*
           body_path: CHANGELOG-latest.md
           fail_on_unmatched_files: true
-
-      - name: APK als Artefakt ablegen
-        if: steps.ver.outputs.release != '1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Lebensordner-${{ steps.ver.outputs.name }}
-          path: Lebensordner-*.apk

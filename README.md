@@ -1,11 +1,12 @@
 # Lebensordner
 
-Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Alles bleibt lokal auf dem Handy, außer man verbindet den Google Kalender.
+Persönliche App für Android und Windows für Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Alles bleibt lokal auf dem Gerät, außer man verbindet den Google Kalender oder den Abgleich über Google Drive.
 
 - **Speicher:** Android SharedPreferences (über Capacitor Preferences). Wird von der automatischen Android-Sicherung in Google Drive mitgesichert.
 - **Sicherungsdatei:** JSON-Export über das Teilen-Menü (z. B. nach Drive), Import per Dateiauswahl.
 - **Erinnerungen:** lokale Benachrichtigungen (Termine mit Vorlauf, fällige Aufgaben, 14 und 3 Tage vor Kündigungsfristen).
 - **Google Kalender:** Abgleich in beide Richtungen über den Kalenderspeicher von Android (`CalendarContract`), den das Google-Konto auf dem Handy abgleicht. Kein eigener Zugang zur Google-Schnittstelle nötig. Läuft beim Öffnen, bei Änderungen und solange die App offen ist, nicht im Hintergrund.
+- **Abgleich Handy und Laptop:** Jedes Gerät schreibt eine eigene Datei in den Ordner „Lebensordner“ in Google Drive und führt die der anderen Geräte Eintrag für Eintrag zusammen (Regeln am Anfang von `www/abgleich.js`). Zugriff nur auf eigene Dateien (`drive.file`), Google-Projekt im Modus „Personal“. Läuft, solange die App offen ist.
 - **Updates:** Die App fragt `api.github.com/repos/<repo>/releases/latest` ab und bietet die neue APK zum Download an. Dafür muss das Repository öffentlich sein (es enthält keine persönlichen Daten).
 
 ## Aufbau
@@ -14,15 +15,18 @@ Persönliche Android-App für Termine, Verträge mit Kündigungsfristen, Ideen, 
   - Zwei Designs („Ruhig“, „Farbig“) über `data-design` am `<html>`-Element, gespeichert unter `lebensordner.design`. Farben je Bereich stehen als `--t-*`, `--v-*`, `--n-*`, `--f-*` am Anfang des Stylesheets.
 - `www/mieweg.js` – Rechenlogik des Mietzins-Rechners nach dem MieWeG samt VPI-Jahreswerten (Tests: `npm test`). Jeden Jänner den neuen VPI-2020-Jahresdurchschnitt in `VPI` ergänzen.
 - `www/kalender.js` – Logik des Kalenderabgleichs ohne Oberfläche (Tests: `npm test`). Verknüpfungen und Einstellungen liegen unter `lebensordner.gcal.v1`, getrennt von den Einträgen.
+- `www/abgleich.js` – Logik des Abgleichs und Zugriff auf Drive ohne Oberfläche (Tests: `npm test`). Zustand unter `lebensordner.sync.v1`. Einträge nur über `Store.put` und `Store.remove` ändern, sonst fehlen Zeitstempel und Löschvermerk.
+- `laptop/` – Windows-App (Electron) um dieselbe Oberfläche. `preload.js` stellt die Schnittstellen bereit, die auf dem Handy von Capacitor kommen, `drive-zugang.js` meldet bei Google an. Start: `cd laptop && npm install && npm start`, Tests: `npm test`. Die Zugangsdatei von Google (`client_secret….json`) gehört nie ins Repository, man wählt sie in der App aus.
 - `android/` – Capacitor-Android-Projekt
+  - `DriveAuthPlugin.java` – Anmeldung bei Google für den Abgleich. Google erkennt die App an Paketname und Signatur.
   - `CalendarPlugin.java`, `CalendarStore.java` – Zugriff auf den Kalender. `.github/workflows/kalender-test.yml` prüft ihn in einem Android-Emulator.
-- `.github/workflows/release.yml` – baut bei jedem Tag `vX.Y.Z` eine signierte APK und hängt sie an ein GitHub-Release
+- `.github/workflows/release.yml` – baut bei jedem Tag `vX.Y.Z` eine signierte APK und die Installationsdatei für Windows (nicht signiert) und hängt beide an ein GitHub-Release
 
 ## Neue Version veröffentlichen
 
 1. Änderungen in `www/index.html` machen.
 2. Text für die Update-Meldung in `CHANGELOG-latest.md` schreiben.
-3. Auf GitHub unter Actions › „APK bauen und veröffentlichen“ › „Run workflow“ die neue Versionsnummer eintragen (z. B. `1.0.1`). Alternativ einen Tag `v1.0.1` pushen.
+3. Auf GitHub unter Actions › „Apps bauen und veröffentlichen“ › „Run workflow“ die neue Versionsnummer eintragen (z. B. `1.0.1`). Mit „Nur bauen“ entsteht ein Testbuild ohne Release. Alternativ einen Tag `v1.0.1` pushen.
 
 Die App zeigt das Update beim nächsten Start an.
 
