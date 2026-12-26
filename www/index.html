@@ -188,6 +188,11 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 .toggle{display:flex;align-items:center;gap:10px;min-height:44px}
 .toggle input{width:22px;height:22px;accent-color:var(--fg)}
 .calc{background:var(--acc-bg);border-radius:var(--r);padding:12px 14px;font-size:.94rem;display:flex;flex-direction:column;gap:4px}
+.tarif{width:100%;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums}
+.tarif th{text-align:left;font-weight:600;color:var(--muted)}
+.tarif th,.tarif td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tarif th:last-child,.tarif td:last-child{text-align:right}
+.tarif .on td{background:var(--acc-bg);color:var(--accent);font-weight:600}
 
 /* Finanzen */
 .monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -305,6 +310,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <nav class="tabs" aria-label="Bereiche"><div class="in" id="tabs"></div></nav>
 
 <script src="mieweg.js"></script>
+<script src="notartarif.js"></script>
 <script src="kalender.js"></script>
 <script src="haus.js"></script>
 <script>
@@ -907,6 +913,9 @@ function vVertraege(){
   out.push(h("div",{class:"card"}, h("h2",null,"Mietzins-Rechner"),
     h("p",{class:"sub"},"Wertsicherung von Wohnungsmieten nach dem Mieten-Wertsicherungsgesetz (MieWeG): Wie hoch darf die Miete ab 1. April sein?"),
     h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openMieweg}, "Rechner öffnen"))));
+  out.push(h("div",{class:"card"}, h("h2",null,"Notartarif-Rechner"),
+    h("p",{class:"sub"},"Was kostet eine Beglaubigung beim Notar? Unterschriften und Kopien nach dem Notariatstarifgesetz (NTG), mit allen Tarifstufen."),
+    h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:openNotar}, "Rechner öffnen"))));
   return { lead, body:out };
 }
 function vNotizen(){
@@ -1581,6 +1590,102 @@ function openMieweg(){
     extra, vpiBox, result,
     h("p",{class:"sub", style:"margin:0"}, "Grundlage: §§ 1 und 4 MieWeG, BGBl. I Nr. 114/2025. Der Rechner prüft nicht, ob die Klausel im Vertrag wirksam ist, und ersetzt keine Rechtsberatung. ", h("a",{href:RIS_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
   drawKind(); drawMode(); draw();
+  const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
+  document.body.append(scrim);
+}
+
+/* ---------- Notartarif-Rechner für Beglaubigungen (NTG), Rechenlogik in notartarif.js ---------- */
+const NOTAR_KEY = "lebensordner.notartarif";
+const NTG_URL = "https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10002267";
+function openNotar(){
+  closeSheet();
+  const N = window.NotarTarif, cent = c => eur(c/100), whole = n => n.toLocaleString("de-DE")+"\u00a0€";
+  let v = {}; try { v = JSON.parse(lsGet(NOTAR_KEY)||"{}") || {}; } catch(e){}
+  v = Object.assign({ what:"unterschrift", kind:"wert", value:"", persons:1, documents:1, sheets:1, pages:1, minutes:0 }, v);
+  const num = (key, extra) => { const el = h("input", Object.assign({ id:"nt_"+key, type:"number", inputmode:"numeric", step:"1", min:"0" }, extra||{})); el.value = v[key] ?? ""; el.addEventListener("input", ()=>{ v[key] = el.value===""?"":Number(el.value); draw(); }); return el; };
+  const check = (key, label) => { const c = h("input",{type:"checkbox", id:"nt_"+key}); c.checked = !!v[key]; c.addEventListener("change", ()=>{ v[key] = c.checked; draw(); }); return h("label",{class:"toggle"}, c, label); };
+  const select = (key, options) => { const el = h("select",{id:"nt_"+key}, options.map(([k,l])=>h("option",{value:k},l))); el.value = v[key]; el.addEventListener("change", ()=>{ v[key] = el.value; drawInputs(); draw(); }); return el; };
+  const count = key => Math.max(0, Math.floor(Number(v[key])||0));
+  const box = () => h("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const inputs = box(), result = box(), table = box();
+  result.setAttribute("role","status");
+
+  function drawInputs(){
+    inputs.textContent = "";
+    if (v.what!=="kopie") {
+      inputs.append(field("Wert", select("kind",[["wert","Betrag ist bekannt"],["unbestimmt","Wert nicht bestimmbar"],["gmbh","GmbH-Gründung, bis zu vier Personen"],["einperson","Einpersonen-GmbH, einfache Erklärung"]]),
+        v.kind==="gmbh" ? "Unterschriften für die Firmenbucheintragung. Nur für natürliche Personen, es zählt das halbe Stammkapital." : v.kind==="einperson" ? "Unterschriften für die Firmenbucheintragung. Die Errichtungserklärung enthält nur den Mindestinhalt, es zählen fix 500 €." : null));
+      if (v.kind==="wert") inputs.append(field("Wert des Geschäfts (€)", num("value",{inputmode:"decimal", step:"any"}), "z. B. Kaufpreis oder Darlehenssumme, ohne Abzug von Schulden"));
+      if (v.kind==="gmbh") inputs.append(field("Stammkapital (€)", num("value",{inputmode:"decimal", step:"any"})));
+      inputs.append(h("div",{class:"grid2"}, field("Personen", num("persons"), "je Schriftstück"), field("Schriftstücke", num("documents"), "mit gleichem Wert")),
+        field("Bogen für die Bundesgebühr", num("sheets"), "Alle Schriftstücke zusammen. Ein Bogen sind bis zu vier A4-Seiten. 0 = ohne Bundesgebühr."));
+    }
+    if (v.what!=="unterschrift") inputs.append(field("Seiten der Kopien", num("pages")),
+      check("double","Zahlentabellen oder fremdsprachiger Text"), check("copies","Das Notariat stellt die Kopien her"));
+    inputs.append(check("late","18 bis 8 Uhr, Samstag, Sonntag oder Feiertag"),
+      field("Weg des Notars (Minuten)", num("minutes"), "Hin und zurück, wenn außerhalb der Kanzlei beglaubigt wird. Sonst 0."));
+  }
+  const line = (label, amount, strong) => h("div",{style:"display:flex;justify-content:space-between;gap:12px"}, h(strong?"b":"span",null,label), h("span",{class:"amt"},cent(amount)));
+  const hint = text => result.append(h("div",{class:"calc"}, h("span",null,text)));
+  function draw(){
+    lsSet(NOTAR_KEY, JSON.stringify(v));
+    result.textContent = "";
+    const sign = v.what!=="kopie", copy = v.what!=="unterschrift", needsValue = sign && (v.kind==="wert" || v.kind==="gmbh");
+    const ready = !needsValue || v.value>0;
+    const r = ready ? N.calculate({ kind:v.kind, value:Number(v.value), persons:sign?count("persons"):0, documents:count("documents"), sheets:count("sheets"),
+      pages:copy?count("pages"):0, double:v.double, copies:v.copies, late:v.late, minutes:count("minutes") }) : null;
+    drawTable(r && r.step);
+    if (!ready) return hint(v.kind==="gmbh" ? "Gib das Stammkapital ein, dann erscheint hier das Ergebnis." : "Gib den Wert des Geschäfts ein, dann erscheint hier das Ergebnis.");
+    if (!r.items.length) return hint("Gib an, wie viele Unterschriften oder Seiten beglaubigt werden.");
+    const NAMES = { first:"Unterschrift, erste Person", more:"Unterschrift, weitere Person", pages:"Kopie beglaubigen, je Seite", writing:"Schreibgebühr, je Seite", way:"Weg, je halbe Stunde" };
+    result.append(h("div",{class:"total"}, h("span",null,"Kosten nach Tarif"), h("b",{id:"nt_result"}, cent(r.total))));
+    const calc = h("div",{class:"calc"});
+    if (r.step) calc.append(h("span",{class:"sub"}, v.kind==="unbestimmt" ? "Wert nicht bestimmbar: Stufe bis "+whole(N.UNKNOWN) : "Bemessungsgrundlage "+eur(r.base)+": Stufe "+range(r.step)));
+    r.items.forEach(i => calc.append(line(NAMES[i.key]+(i.count>1 ? " ("+i.count+" × "+cent(i.each)+")" : ""), i.sum)));
+    calc.append(line("Notartarif netto", r.net, true), line("Umsatzsteuer 20 %", r.vat));
+    if (r.stamp) calc.append(line("Bundesgebühr"+(count("sheets")>1 ? " ("+count("sheets")+" × "+cent(N.STAMP)+")" : ""), r.stamp));
+    result.append(calc);
+    if (v.late) result.append(h("div",{class:"sub"},"Der Zuschlag von 50 % ist bei Unterschriften und Weg eingerechnet. Für Kopien gilt er nicht."));
+  }
+  const top = N.STEPS.length-1;
+  const range = s => s===N.STEPS[top] ? "über "+whole(s.from) : s.from ? "über "+whole(s.from)+" bis "+whole(s.to) : "bis "+whole(s.to);
+  const tbl = (head, rows) => h("table",{class:"tarif"}, h("thead",null, h("tr",null, head.map(t=>h("th",{scope:"col"},t)))),
+    h("tbody",null, rows.map(([on,...cells])=>h("tr",{class:on?"on":null, "aria-current":on?"true":null}, cells.map(c=>h("td",null,c))))));
+  let allOpen = false;
+  function drawTable(cur){
+    const all = h("details",{class:"more"}, h("summary",null,"Alle "+N.STEPS.length+" Stufen"),
+      h("div",null, tbl(["Wert","1. Person","jede weitere"], N.STEPS.map(s=>[s===cur, range(s), cent(s.fee), cent(N.roundUp(s.fee/2))]))));
+    all.open = allOpen; all.addEventListener("toggle", ()=>{ allOpen = all.open; });
+    let from = 0;
+    const tiers = N.TIERS.map((t,i) => {
+      const steps = N.STEPS.filter(s=>s.tier===i), a = steps[0].fee, b = steps[steps.length-1].fee, last = i===N.TIERS.length-1;
+      const row = [cur && cur.tier===i, from ? "über "+whole(from)+(last ? "" : " bis "+whole(t.to)) : "bis "+whole(t.to),
+        t.step ? "+ "+cent(t.add)+" je "+whole(t.step) : "fix", a===b ? cent(a) : cent(a)+" bis "+cent(b)];
+      from = t.to; return row;
+    });
+    table.replaceChildren(h("h2",null,"Tarifübersicht"), h("div",{class:"label"},"Unterschrift, erste Person (§ 25)"),
+      tbl(["Wert","Steigerung","Gebühr"], tiers),
+      h("div",{class:"sub"},"Wert nicht bestimmbar: "+cent(N.stepFor(N.UNKNOWN).fee)+". Mehr als "+cent(N.STEPS[top].fee)+" je Unterschrift werden es ohne Zuschlag nie. Angefangene Schritte zählen voll."), all,
+      h("div",{class:"label"},"Weitere Tarife"),
+      tbl(["Leistung","Gebühr"], [
+        [0,"Jede weitere Person auf demselben Schriftstück (§ 25)","die Hälfte"],
+        [0,"Lebenszeugnis (§ 25)","wie Unterschrift"],
+        [0,"Beglaubigte Kopie, je Seite (§ 29)",cent(N.PAGE)],
+        [0,"Schreibgebühr, je Seite (§ 32)",cent(N.WRITING)],
+        [0,"Zahlentabellen, fremdsprachiger Text (§§ 29, 32)","das Doppelte"],
+        [0,"Zeitgebühr, je angefangene halbe Stunde (§ 26)",cent(N.HALF_HOUR)],
+        [0,"18 bis 8 Uhr, Samstag, Sonntag, Feiertag (§ 3)","+ 50 % auf Wert- und Zeitgebühr"],
+        [0,"Besonders aufwendig oder schwierig (§ 3)","bis zum Doppelten"],
+        [0,"Bundesgebühr je Bogen, nur Unterschriften (§ 14 TP 13 GebG)",cent(N.STAMP)]]),
+      h("div",{class:"sub"},"Notartarife ohne Umsatzsteuer, gültig seit 1. Mai 2023. Einzelbeträge werden auf 10 Cent aufgerundet (§ 11)."));
+  }
+  const sheet = h("div",{class:"sheet", role:"dialog", "aria-label":"Notartarif-Rechner"},
+    h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null,"Notartarif: Beglaubigung"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    field("Was wird beglaubigt?", select("what",[["unterschrift","Unterschriften"],["kopie","Kopien"],["beides","Unterschriften und Kopien"]])),
+    inputs, result, table,
+    h("p",{class:"sub", style:"margin:0"}, "Grundlage: Notariatstarifgesetz (NTG), Beträge laut BGBl. II Nr. 132/2023. Nicht enthalten sind Fahrtkosten, andere Barauslagen und das Verfassen von Urkunden. Der Rechner ersetzt keine Auskunft des Notariats. ", h("a",{href:NTG_URL, target:"_blank", rel:"noopener", style:"color:var(--accent)"}, "Gesetzestext im RIS")));
+  drawInputs(); draw();
   const scrim = h("div",{class:"scrim a-vertraege", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, sheet);
   document.body.append(scrim);
 }
