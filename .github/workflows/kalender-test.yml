@@ -2,7 +2,7 @@ name: Tests
 
 on:
   pull_request:
-    paths: ["android/**", "www/**", "test/**", "package*.json", ".github/workflows/kalender-test.yml"]
+    paths: ["android/**", "laptop/**", "www/**", "test/**", "package*.json", ".github/workflows/kalender-test.yml"]
 
 permissions:
   contents: read
@@ -51,3 +51,23 @@ jobs:
         with:
           name: testbericht
           path: android/app/build/reports/androidTests
+
+  laptop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: laptop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: laptop/package-lock.json
+
+      - run: npm ci
+
+      - name: Laptop-App starten und mit nachgebildetem Drive abgleichen
+        run: npm test
