@@ -2,3 +2,5 @@ node_modules/
 *.jks
 *.keystore
 signing/
+laptop/dist/
+client_secret*.json

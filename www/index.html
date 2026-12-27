@@ -292,6 +292,26 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 [data-design="farbig"] .fab{border-radius:20px;bottom:calc(var(--nav-h) + 28px + var(--sab))}
 @media (max-width:350px){[data-design="farbig"] .hero strong{font-size:1.9rem}.big{font-size:2.3rem}nav.tabs button{font-size:.75rem}}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}}
+/* Laptop: Bereiche links, breiterer Inhalt, Eingaben als Fenster in der Mitte */
+@media (min-width:900px){
+  body{padding-left:216px}
+  .wrap{max-width:920px;padding-inline:36px}
+  nav.tabs,[data-design="ruhig"] nav.tabs{top:0;right:auto;width:216px;border-top:0;border-right:1px solid var(--line);padding:22px 12px}
+  nav.tabs .in{grid-template-columns:1fr;gap:4px}
+  nav.tabs button,[data-design="farbig"] nav.tabs button[aria-current="page"]{flex-direction:row;justify-content:flex-start;gap:14px;height:48px;margin:0;padding:0 14px;border-radius:12px;font-size:1rem}
+  nav.tabs button:hover{background:var(--sunk)}
+  [data-design="ruhig"] nav.tabs button[aria-current="page"]{background:var(--acc-bg)}
+  [data-design="farbig"] nav.tabs button:not([aria-current="page"]){background:none;color:var(--fg)}
+  [data-design="farbig"] nav.tabs button:not([aria-current="page"]):hover{background:var(--sunk)}
+  main{padding-bottom:110px}
+  .fab,[data-design="farbig"] .fab{right:36px;bottom:32px}
+  .toast{bottom:32px;left:calc(50% + 108px)}
+  html{scrollbar-gutter:stable}
+  .designs{max-width:460px}
+  .scrim{align-items:center;padding:24px}
+  .sheet{border-radius:22px;padding:22px 26px 26px;max-height:100%}
+  .sheet .grab{display:none}
+}
 </style>
 </head>
 <body>
@@ -307,6 +327,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <script src="mieweg.js"></script>
 <script src="kalender.js"></script>
 <script src="haus.js"></script>
+<script src="abgleich.js"></script>
 <script>
 (function(){
 "use strict";
@@ -359,13 +380,14 @@ const ICON = {
 /* ---------- native bridge ---------- */
 const Cap = window.Capacitor;
 const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
-const P = name => (isNative && Cap.Plugins && Cap.Plugins[name]) || null;
+const Laptop = window.Laptop || null; // Laptop-App: laptop/preload.js stellt dieselben Schnittstellen bereit
+const P = name => (isNative && Cap.Plugins && Cap.Plugins[name]) || (Laptop && Laptop[name]) || null;
 const UPDATE_REPO = "__UPDATE_REPO__"; // owner/name of the GitHub repository with the releases
 
 /* ---------- store: device storage (Android SharedPreferences, part of Android's Google Drive backup) ---------- */
 const DATA_KEY = "lebensordner.items.v1";
 const Store = {
-  items: new Map(), ok: true, mode: isNative ? "device" : "local",
+  items: new Map(), ok: true, mode: isNative || Laptop ? "device" : "local",
   async load(){
     let raw = null;
     const pref = P("Preferences");
@@ -377,21 +399,21 @@ const Store = {
   _t: null,
   persist(){
     clearTimeout(this._t);
-    this._t = setTimeout(async () => {
-      const raw = JSON.stringify([...this.items.values()]);
-      const pref = P("Preferences");
-      try { if (pref) await pref.set({ key: DATA_KEY, value: raw }); else lsSet(DATA_KEY, raw); }
-      catch(e){ toast("Speichern fehlgeschlagen. Ist der Speicher voll?"); }
-      Notify.schedule();
-      Cal.soon();
-    }, 150);
+    this._t = setTimeout(() => { this.write().catch(() => toast("Speichern fehlgeschlagen. Ist der Speicher voll?")); }, 150);
   },
-  async put(item, keepTime){
-    if (!keepTime) item.updated = Date.now();
+  async write(){
+    clearTimeout(this._t);
+    const raw = JSON.stringify([...this.items.values()]), pref = P("Preferences");
+    if (pref) await pref.set({ key: DATA_KEY, value: raw }); else lsSet(DATA_KEY, raw);
+    await Sync.save();
+    Notify.schedule(); Cal.soon(); Sync.soon();
+  },
+  async put(item){
+    item.updated = Abgleich.stamp(Sync.st, item.id, this.items.get(item.id), Date.now());
     if(!item.created) item.created = item.updated || Date.now();
     this.items.set(item.id, JSON.parse(JSON.stringify(item))); render(); this.persist();
   },
-  async remove(id){ this.items.delete(id); render(); this.persist(); }
+  async remove(id){ Abgleich.drop(Sync.st, id, this.items.get(id), Date.now()); this.items.delete(id); render(); this.persist(); }
 };
 /* ---------- design: "ruhig" or "farbig", chosen in the settings ---------- */
 const DESIGN_KEY = "lebensordner.design";
@@ -467,7 +489,7 @@ const Update = {
       const r = await fetch("https://api.github.com/repos/"+UPDATE_REPO+"/releases/latest", { headers: { Accept:"application/vnd.github+json" }, cache:"no-store" });
       if (!r.ok) throw new Error("GitHub antwortet mit "+r.status);
       const rel = await r.json();
-      const apk = (rel.assets||[]).find(a => /\.apk$/i.test(a.name));
+      const apk = (rel.assets||[]).find(a => (Laptop ? /\.exe$/i : /\.apk$/i).test(a.name));
       this.latest = rel.tag_name; this.url = apk ? apk.browser_download_url : rel.html_url; this.notes = rel.body || "";
       this.checked = true; lsSet("lebensordner.updateChecked", String(Date.now()));
       if (manual && !this.available()) toast("Du hast die neueste Version ("+this.current+").");
@@ -479,7 +501,7 @@ const Update = {
     if (!this.url) return;
     const br = P("Browser");
     try { if (br) await br.open({ url: this.url }); else window.open(this.url, "_blank"); } catch(e){ window.open(this.url, "_blank"); }
-    toast("Download startet. Danach die Datei antippen und „Installieren“ wählen. Deine Daten bleiben erhalten.");
+    toast(Laptop ? "Download startet im Browser. Schließe danach die App und öffne die Datei. Deine Daten bleiben erhalten." : "Download startet. Danach die Datei antippen und „Installieren“ wählen. Deine Daten bleiben erhalten.");
   },
   banner(){
     if (!this.available()) return null;
@@ -495,7 +517,7 @@ const Docs = {
   readB64(file){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); },
   async add(it, file){
     const fs = P("Filesystem");
-    if (!fs) { toast("PDFs kannst du nur in der Android-App hinterlegen."); return false; }
+    if (!fs) { toast("PDFs kannst du nur in der installierten App hinterlegen."); return false; }
     if (file.type && file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) { toast("Bitte eine PDF-Datei wählen."); return false; }
     if (file.size > 20*1024*1024) { toast("Die Datei ist größer als 20 MB und kann nicht hinterlegt werden."); return false; }
     const id = uid(), path = "vertraege/" + it.id + "/" + id + ".pdf";
@@ -507,7 +529,8 @@ const Docs = {
   },
   async open(doc){
     const fs = P("Filesystem"), op = P("FileOpener");
-    if (!fs || !op) { toast("PDFs lassen sich nur in der Android-App öffnen."); return; }
+    if (!fs || !op) { toast("PDFs lassen sich nur in der installierten App öffnen."); return; }
+    if (!(await this.exists(doc))) { toast(Sync.st.on ? "Das PDF ist noch auf dem anderen Gerät. Es kommt mit dem nächsten Abgleich." : "Das PDF liegt nicht auf diesem Gerät."); Sync.soon(); return; }
     try {
       const { uri } = await fs.getUri({ path: doc.path, directory: "DATA" });
       await op.open({ filePath: uri, contentType: "application/pdf" });
@@ -694,6 +717,114 @@ const Cal = {
   }
 };
 
+/* ---------- Abgleich mit dem anderen Gerät über Google Drive (Logik in abgleich.js) ---------- */
+const SYNC_KEY = "lebensordner.sync.v1";
+const toB64 = bytes => { const u = new Uint8Array(bytes); let s = ""; for (let i=0;i<u.length;i+=32768) s += String.fromCharCode(...u.subarray(i, i+32768)); return btoa(s); };
+const fromB64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+const Sync = {
+  st: Abgleich.fresh(uid()), error: null, denied: false, offline: false, busy: false, again: false, open: 0, devices: 0, ready: true, _t: null,
+  bridge(){ return P("DriveAuth"); },
+  async load(){
+    const pref = P("Preferences"); if (!pref || !this.bridge()) return;
+    try { const v = (await pref.get({ key: SYNC_KEY })).value; if (v) Object.assign(this.st, JSON.parse(v)); }
+    catch(e){ this.error = "Der Stand des Abgleichs konnte nicht gelesen werden. Verbinde die App neu."; }
+    if (Laptop) this.ready = (await this.bridge().status()).ready;
+  },
+  async save(){ const pref = P("Preferences"); if (pref && this.bridge()) await pref.set({ key: SYNC_KEY, value: JSON.stringify(this.st) }); },
+  drive(){
+    const b = this.bridge();
+    return this._drive || (this._drive = Abgleich.client(b.request ? async o => { const r = await b.request(o); if (r.code) throw Object.assign(new Error(r.message), { code:r.code }); return r; } : async o => {
+      let token; try { token = (await b.token({ ask:false })).token; } catch(e){ throw e && e.code==="OFFLINE" ? e : Object.assign(new Error("Die Anmeldung bei Google ist abgelaufen."), { code:"AUTH" }); }
+      const r = await fetch("https://www.googleapis.com"+o.path, { method:o.method, headers:{ ...o.headers, Authorization:"Bearer "+token }, body:o.body, cache:"no-store" });
+      if (r.status === 401) await b.forget({ token }).catch(()=>{});
+      return { status:r.status, location:r.headers.get("Location"), body: o.as==="bytes" ? new Uint8Array(await r.arrayBuffer()) : await r.text() };
+    }));
+  },
+  async connect(){
+    const b = this.bridge(); if (this.connecting) return; this.connecting = true;
+    if (Laptop) toast("Melde dich im Browser bei Google an.");
+    try {
+      if (b.signIn) { const r = await b.signIn(); if (r.code || r.message) throw Object.assign(new Error(r.message), { code:r.code }); }
+      else await b.token({ ask:true });
+    }
+    catch(e){ toast(e && e.code==="CANCELED" ? "Anmeldung abgebrochen." : "Anmeldung fehlgeschlagen: "+(e && e.message || e)); return; }
+    finally { this.connecting = false; }
+    this.st.on = true; this.denied = false; this.error = null; await this.save(); render(); await this.sync();
+    if (!this.error && !this.offline) toast("Mit Google Drive verbunden");
+  },
+  async disconnect(){
+    this.st.on = false; this.error = null; this.denied = false; await this.save(); if (this.bridge().signOut) await this.bridge().signOut(); render();
+    toast("Abgleich beendet. Die Daten bleiben hier und in deinem Google Drive.");
+  },
+  async chooseKey(){
+    const r = await this.bridge().chooseKey(); if (r.canceled) return;
+    if (r.error) { toast(r.error); return; }
+    this.ready = true; render(); toast("Zugangsdatei übernommen");
+  },
+  soon(ms=2500){ if (!this.st.on || !this.bridge()) return; clearTimeout(this._t); this._t = setTimeout(() => this.sync(), ms); },
+  // Ein offenes Formular hält eine Kopie des Eintrags, und eine angefangene Notiz ginge beim Neuzeichnen verloren; solange darf sich nichts ändern
+  hold(){ const q = $("#quickNote"); return !!document.querySelector(".scrim") || !!(q && q.value); },
+  async sync(){
+    if (!this.st.on || !this.bridge()) return;
+    if (!Store.ok) { this.error = "Die Daten der App konnten nicht gelesen werden, deshalb ruht der Abgleich."; render(); return; }
+    if (this.busy || this.hold()) { this.again = true; return; }
+    this.busy = true; this.again = false; const state = () => JSON.stringify([this.error, this.offline, this.denied, this.open, this.devices]), before = state(); let changed = false;
+    try {
+      const r = await Abgleich.run({ drive:this.drive(), st:this.st, items:() => Store.items, hold:() => this.hold() || !this.st.on, name: Laptop ? "Laptop" : "Handy", today: iso(new Date()),
+        persist: async c => { if (c) { changed = true; await Store.write(); } else await this.save(); },
+        docs: { exists: d => Docs.exists(d), read: async d => fromB64(await Docs.read(d)), write: async (d, bytes) => { if (!(await Docs.write(d, toB64(bytes)))) throw new Error("PDF konnte nicht gespeichert werden"); }, remove: d => Docs.removeFile(d) } });
+      if (r.held) this.again = true; else { this.open = r.open; this.devices = r.devices; }
+      this.error = null; this.denied = false; this.offline = false;
+    } catch(e){
+      this.offline = !!(e && e.code==="OFFLINE"); this.denied = !!(e && e.code==="AUTH"); this.error = this.offline ? null : e && e.message || String(e); if (!this.offline) console.error(e);
+    } finally { this.busy = false; }
+    if (!this.hold() && (changed || tab==="mehr" || before!==state())) render();
+    if (this.again && !this.hold()) this.soon();
+  },
+  clashes(){ return Store.all("konflikt").filter(k => k.item); },
+  banner(){
+    const out = [], n = this.clashes().length;
+    if (this.st.on && this.denied) out.push(h("div",{class:"card"}, h("p",null, h("b",null,"Der Abgleich pausiert. "), "Melde dich wieder bei Google an."), h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.ready ? this.connect() : go("mehr")}, "Anmelden"))));
+    if (n) out.push(h("div",{class:"card"}, h("p",null, h("b",null, n===1 ? "Ein Eintrag wurde auf beiden Geräten geändert. " : n+" Einträge wurden auf beiden Geräten geändert. "), "Es gilt die neuere Fassung, die ältere ist aufgehoben."),
+      h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.review()}, "Ansehen"))));
+    return out;
+  },
+  review(){
+    closeSheet();
+    const list = this.clashes(); if (!list.length) return;
+    const LABEL = { title:"Titel", name:"Name", date:"Datum", time:"Beginn", endTime:"Ende", location:"Ort", note:"Notiz", body:"Text", due:"Fällig", dueTime:"Uhrzeit", done:"Erledigt", cost:"Kosten", amount:"Betrag", category:"Kategorie", provider:"Anbieter", start:"Beginn", cancelled:"Gekündigt", cancelledTo:"Gekündigt zum", color:"Farbe", repeat:"Wiederholung", account:"Konto", type:"Art", haus:"Kostenart Haus", docs:"Unterlagen" };
+    const show = (k, v) => v===undefined || v===null || v==="" ? "leer" : v===true ? "ja" : v===false ? "nein" : k==="docs" ? v.length+" PDF" : /^\d{4}-\d\d-\d\d$/.test(v) ? fmt(parse(v)) : k==="cost" || k==="amount" ? eur(Number(v)) : String(v).slice(0,120);
+    const nameOf = x => x.title || x.name || x.note || x.category || "Eintrag";
+    const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Auf beiden Geräten geändert"}, h("div",{class:"grab"}),
+      h("div",{class:"sec-h"}, h("h2",null,"Auf beiden Geräten geändert"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+      list.map(k => { const cur = Store.items.get(k.of), old = k.item, done = (msg, undo) => { closeSheet(); toast(msg, undo); if (this.clashes().length) this.review(); };
+        const diff = cur ? Object.keys(LABEL).filter(f => Abgleich.canon(cur[f]??"") !== Abgleich.canon(old[f]??"")) : [];
+        return h("div",{class:"card"}, h("h3",null, nameOf(cur || old)), cur ? null : h("p",{class:"sub"},"Auf dem anderen Gerät gelöscht. Aufgehoben ist die zuletzt geänderte Fassung."),
+          diff.map(f => h("p",{style:"margin:0"}, h("b",null, LABEL[f]+": "), "gilt „"+show(f, cur[f])+"“, aufgehoben „"+show(f, old[f])+"“")),
+          h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>{ Store.put(Object.assign({}, old)); Store.remove(k.id); done("Ältere Fassung zurückgeholt", () => { if (cur) Store.put(cur); else Store.remove(old.id); Store.put(k); }); }}, "Ältere zurückholen"),
+            h("button",{class:"btn ghost sm", type:"button", onclick:()=>{ Store.remove(k.id); done(cur ? "Neuere Fassung bleibt" : "Eintrag bleibt gelöscht", () => Store.put(k)); }}, cur ? "Neuere behalten" : "Gelöscht lassen"))); })));
+    document.body.append(scrim);
+  },
+  card(){
+    if (!this.bridge()) return null;
+    const box = h("div",{class:"card", id:"syncCard"}, h("h2",null,"Abgleich mit "+(Laptop ? "dem Handy" : "dem Laptop"))), other = Laptop ? "Handy" : "Laptop";
+    if (!this.st.on) {
+      box.append(h("p",{class:"sub"},"Handy und Laptop halten sich über den Ordner „Lebensordner“ in deinem Google Drive auf demselben Stand. Beide funktionieren auch offline. Die App sieht in Drive nur ihre eigenen Dateien."));
+      if (!this.ready) box.append(h("p",{class:"sub"},"Wähle zuerst die Datei aus, die du bei Google mit „Download JSON“ heruntergeladen hast."), h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", onclick:()=>this.chooseKey()}, "Zugangsdatei auswählen")));
+      else box.append(h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", id:"syncConnect", onclick:()=>this.connect()}, "Mit Google Drive verbinden"), Laptop ? h("button",{class:"btn ghost", type:"button", onclick:()=>this.chooseKey()}, "Andere Zugangsdatei") : null));
+      if (this.error) box.append(h("p",{class:"sub"}, this.error));
+      return box;
+    }
+    const at = this.st.last ? new Date(this.st.last).toLocaleString("de-DE",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+" Uhr" : null;
+    box.append(h("p",{class:"sub", id:"syncStatus"}, this.error || (this.offline ? "Gerade offline. Änderungen werden nachgeholt." : at ? "Zuletzt abgeglichen: "+at+"." : "Wird abgeglichen …")));
+    if (this.devices===1 && !this.error && !this.offline) box.append(h("p",{class:"sub"}, "Am "+other+" ist der Abgleich noch nicht eingerichtet."));
+    if (this.open) box.append(h("p",{class:"sub"}, this.open===1 ? "1 PDF ist noch nicht übertragen." : this.open+" PDFs sind noch nicht übertragen."));
+    box.append(h("p",{class:"sub"}, Laptop ? "Abgeglichen wird, solange die App offen ist. Neue Erinnerungen vom Laptop kennt das Handy, sobald du dort die App einmal öffnest." : "Abgeglichen wird, solange die App offen ist. Öffne sie, wenn du am Laptop Termine oder Erinnerungen eingetragen hast, damit das Handy daran erinnert."),
+      h("div",{class:"btns"}, this.denied ? (this.ready ? h("button",{class:"btn pri sm", type:"button", onclick:()=>this.connect()}, "Anmelden") : h("button",{class:"btn pri sm", type:"button", onclick:()=>this.chooseKey()}, "Zugangsdatei auswählen")) : h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.sync()}, "Jetzt abgleichen"), h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.disconnect()}, "Trennen")));
+    return box;
+  }
+};
+
 /* ---------- navigation ---------- */
 const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["finanzen","Finanzen"]];
 const VIEWS = TABS.map(t=>t[0]).concat("mehr"); // "mehr" = Einstellungen, erreichbar über das Zahnrad
@@ -832,6 +963,7 @@ function vHeute(){
   const t = today(), out = [];
   const ub = Update.banner(); if (ub) out.push(ub);
   const cb = Cal.banner(); if (cb) out.push(cb);
+  out.push(...Sync.banner());
   const has = Cal.events.length || Store.all().some(i=>i.kind!=="konto");
   if (!has) { out.push(welcome()); return { body:out }; }
   const all = planEntries(), top = mostImportant(all), rest = all.filter(e=>e!==top);
@@ -848,8 +980,9 @@ function vHeute(){
     h("span",{class:"pill "+(e.area==="vertraege" ? urgency(e.days) : "")}, rel(diffDays(t,e.d))))))));
 
   const lb = Number(lsGet("lebensordner.lastBackup")||0);
-  if (!lb || Date.now()-lb > 30*86400000) out.push(h("div",{class:"card"},
-    h("p",null, h("b",null, lb ? "Letzte Sicherungsdatei vor "+Math.floor((Date.now()-lb)/86400000)+" Tagen." : "Noch keine Sicherungsdatei in Drive."), h("span",{class:"sub"}," Die automatische Android-Sicherung läuft zusätzlich.")),
+  // der Abgleich legt selbst jeden Tag eine Sicherungskopie in Drive ab
+  if (!Sync.st.on && (!lb || Date.now()-lb > 30*86400000)) out.push(h("div",{class:"card"},
+    h("p",null, h("b",null, lb ? "Letzte Sicherungsdatei vor "+Math.floor((Date.now()-lb)/86400000)+" Tagen." : "Noch keine Sicherungsdatei in Drive."), h("span",{class:"sub"}, Laptop ? " Einfacher geht es mit dem Abgleich in den Einstellungen." : " Die automatische Android-Sicherung läuft zusätzlich.")),
     h("div",{class:"btns"}, h("button",{class:"btn sm", onclick:()=>go("mehr")}, "Jetzt sichern"))));
   return { lead:heroBox(top), area: top ? top.area : "heute", color: top && top.color, body:out };
 }
@@ -947,16 +1080,17 @@ function vMehr(){
   out.push(h("section",null, h("h2",null,"Design"),
     h("div",{class:"designs", role:"group", "aria-label":"Design wählen"}, [["ruhig","Ruhig","Viel Weiß, feine Linien"],["farbig","Farbig","Kräftige Bereichsfarben"]].map(([k,l,d]) =>
       h("button",{type:"button", id:"design-"+k, "aria-pressed":String(Design.get()===k), onclick:()=>Design.set(k)}, h("span",{html:DESIGN_PREVIEW[k], style:"width:100%"}), l, h("small",null,d))))));
+  const sc = Sync.card(); if (sc) out.push(sc);
   const cal = Cal.card(); if (cal) out.push(Cal.banner(), cal);
-  out.push(h("div",{class:"card"},
+  if (!Laptop) out.push(h("div",{class:"card"},
     h("h2",null,"Automatische Sicherung"),
     h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück. Vertrags-PDFs sind dabei, solange alles zusammen unter 25 MB bleibt. Die Sicherungsdatei unten enthält die PDFs immer."),
     h("p",{class:"sub"},"Einmal prüfen: Einstellungen › Google › Sicherung › „Sicherung durch Google One“ muss eingeschaltet sein.")));
   out.push(h("div",{class:"card"},
-    h("h2",null,"Sicherungsdatei in Drive ablegen"),
+    h("h2",null, Laptop ? "Sicherungsdatei speichern" : "Sicherungsdatei in Drive ablegen"),
     h("p",{class:"sub"}, lb ? "Letzte Sicherungsdatei: "+new Date(lb).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}) : "Noch keine Sicherungsdatei erstellt."),
-    h("p",{class:"sub"},"Zusätzliche Kopie, die du selbst in der Hand hast. Tippe auf den Knopf und wähle im Teilen-Menü „Drive“."),
-    h("div",{class:"btns"}, h("button",{class:"btn pri", onclick:exportData}, "Sicherung an Drive senden"))));
+    h("p",{class:"sub"},Laptop ? "Zusätzliche Kopie mit allen Einträgen und PDFs, zum Beispiel für einen USB-Stick." : "Zusätzliche Kopie, die du selbst in der Hand hast. Tippe auf den Knopf und wähle im Teilen-Menü „Drive“."),
+    h("div",{class:"btns"}, h("button",{class:"btn pri", onclick:exportData}, Laptop ? "Sicherung speichern" : "Sicherung an Drive senden"))));
   const fi = h("input",{type:"file", id:"importFile", accept:".json,application/json", hidden:true});
   fi.addEventListener("change", ()=>{ if(fi.files[0]) importData(fi.files[0]); fi.value=""; });
   out.push(h("div",{class:"card"},
@@ -967,7 +1101,7 @@ function vMehr(){
   nb.addEventListener("change", async ()=>{ Notify.enabled = nb.checked; lsSet("lebensordner.notify", nb.checked ? "on" : "off");
     if (nb.checked && !(await Notify.ensurePermission(true))) toast("Benachrichtigungen sind in den Android-Einstellungen gesperrt.");
     Notify.schedule(); });
-  out.push(h("div",{class:"card"},
+  if (!Laptop) out.push(h("div",{class:"card"},
     h("h2",null,"Erinnerungen"),
     h("label",{class:"toggle"}, nb, "Benachrichtigungen einschalten"),
     h("p",{class:"sub"},"Du wirst erinnert vor Terminen (Vorlauf pro Termin einstellbar), wenn Aufgaben und Erinnerungen fällig sind (ohne Uhrzeit um 9 Uhr) und 14, 3 und 1 Tag vor jeder Kündigungsfrist. Das funktioniert auch offline."),
@@ -979,12 +1113,12 @@ function vMehr(){
   const ex = Store.all().filter(i=>i.example);
   out.push(h("div",{class:"card"},
     h("h2",null,"Deine Daten"),
-    h("p",{class:"sub"}, Store.items.size+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen. Alles liegt nur auf diesem Handy und in deiner Google-Sicherung"+(Cal.cfg.on ? ", Termine und Fristen zusätzlich in deinem Google Kalender." : ".")),
+    h("p",{class:"sub"}, (Store.items.size-Store.all("konflikt").length)+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen. "+(Laptop ? "Alles liegt auf diesem Laptop" : "Alles liegt auf diesem Handy und in deiner Google-Sicherung")+(Sync.st.on ? ", dazu im Ordner „Lebensordner“ in deinem Google Drive" : "")+(Cal.cfg.on ? ". Termine und Fristen stehen zusätzlich in deinem Google Kalender." : ".")),
     ex.length ? h("div",{class:"btns"}, h("button",{class:"btn danger sm", onclick:removeExamples}, ex.length+" Beispiele entfernen")) : null));
   return { body:out.filter(Boolean) };
 }
 /* ---------- forms (bottom sheet) ---------- */
-function closeSheet(){ document.querySelectorAll(".scrim").forEach(s=>s.remove()); if (Cal.again) Cal.soon(); }
+function closeSheet(){ document.querySelectorAll(".scrim").forEach(s=>s.remove()); if (Cal.again) Cal.soon(); if (Sync.again) Sync.soon(300); }
 function field(label, input, hint){ return h("label",{class:"field"}, h("span",null,label), input, hint ? h("small",null,hint) : null); }
 function seg(name, options, value, onchange){
   const box = h("div",{class:"seg", role:"group", "aria-label":name});
@@ -1066,7 +1200,7 @@ function openForm(kind, existing, google){
         h("div",{class:"side"},
           h("button",{class:"btn sm pri", type:"button", onclick:()=>Docs.open(d)}, "Öffnen"),
           (() => { let armed=false; const b=h("button",{class:"btn sm ghost", type:"button"}, "Entfernen"); b.addEventListener("click", async ()=>{ if(!armed){ armed=true; b.textContent="Sicher?"; return; } await Docs.removeFile(d); it.docs = (it.docs||[]).filter(x=>x.id!==d.id); if (Store.items.has(it.id)) Store.put(Object.assign({}, it)); drawDocs(); toast("PDF entfernt"); }); return b; })())))));
-      else docBox.append(h("small",null, Docs.available() ? "Noch kein PDF hinterlegt. Die Datei wird in der App gespeichert und ist auch ohne Internet abrufbar." : "PDFs kannst du in der Android-App hinterlegen."));
+      else docBox.append(h("small",null, Docs.available() ? "Noch kein PDF hinterlegt. Die Datei wird in der App gespeichert und ist auch ohne Internet abrufbar." : "PDFs kannst du in der installierten App hinterlegen."));
       if (Docs.available()) docBox.append(h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>docInput.click()}, "+ PDF hinzufügen")));
     };
     docInput.addEventListener("change", async () => {
@@ -1179,7 +1313,10 @@ async function importData(file){
     if (!i || !i.id || !["termin","vertrag","notiz","buchung","konto"].includes(i.kind)) continue;
     const cur = Store.items.get(i.id);
     if (cur && (cur.updated||0) >= (i.updated||0)) continue;
-    Store.items.set(i.id, Object.assign({}, i)); n++;
+    const back = Sync.st.gone[i.id] !== undefined; // seither gelöscht: gilt als neue Änderung, sonst entfernt der Abgleich es wieder
+    if (back || Sync.st.on) Store.items.set(i.id, Object.assign({}, i, { updated: back ? Abgleich.stamp(Sync.st, i.id, i, Date.now()) : i.updated })); else Store.items.set(i.id, Object.assign({}, i));
+    if (!back) Abgleich.touch(Sync.st, i.id);
+    n++;
   }
   let f = 0;
   const files = (data && data.files) || {};
@@ -1608,7 +1745,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ren
 // „Jetzt“ in der Zeitleiste und der Tageswechsel bleiben aktuell, solange „Heute“ offen ist
 setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySelector(".scrim")) render(); }, 60000);
 (async () => {
-  await Store.load(); await Cal.load();
+  await Store.load(); await Sync.load(); await Cal.load();
   render();
   const app = P("App");
   if (app) {
@@ -1618,7 +1755,7 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
       else if (tab !== "heute") go("heute");
       else app.exitApp();
     });
-    app.addListener("resume", () => { render(); Cal.soon(); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
+    app.addListener("resume", () => { render(); Cal.soon(); Sync.soon(300); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
   }
   const ln = P("LocalNotifications");
   if (ln) {
@@ -1628,6 +1765,10 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
   }
   const dc = Cal.bridge();
   if (dc) { dc.addListener("calendarChanged", () => Cal.soon()); Cal.sync(); }
+  Sync.sync();
+  setInterval(() => { if (!document.hidden) Sync.soon(0); }, 60000);
+  window.addEventListener("online", () => Sync.soon(0));
+  document.addEventListener("visibilitychange", () => { if (document.hidden && Sync._t && !Sync.busy) Sync.sync(); });
   Update.check(false);
 })();
 })();
