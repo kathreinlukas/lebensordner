@@ -124,8 +124,12 @@ test("Google Kalender und Ersatzteile am Laptop", async t => {
   await page.locator(".sheet").getByText("Luftfilter G4: wechseln").waitFor(); await button("+ Termin").click(); await page.fill("#f_date", day(5)); await button("Speichern").click();
   await page.locator(".sheet .row", { hasText:"Termin" }).first().waitFor(); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-teil.png" });
   await button("Schließen").click();
-  for (let i = 0; i < 40 && g.titles().length < 3; i++) await page.waitForTimeout(100);
-  assert.deepEqual(g.titles(), ["Erinnerung: Luftfilter G4: wechseln", "Kaffee mit Eva", "Luftfilter G4"]);
+  // eigener Reiter: alles fürs Haus, auch ohne Zuordnung
+  await page.locator(".chip", { hasText:"Termine" }).click(); assert.equal(await page.locator("main .row").count(), 2);
+  await page.click("#fab"); await page.locator(".kinds").getByRole("button", { name:"Termin" }).click(); await page.fill("#f_title", "Rauchfangkehrer"); await page.fill("#f_date", day(9)); await button("Speichern").click();
+  await page.locator("main .row", { hasText:"Rauchfangkehrer" }).waitFor(); assert.equal(await page.locator("main .row").count(), 3); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-haustermine.png" });
+  for (let i = 0; i < 40 && g.titles().length < 4; i++) await page.waitForTimeout(100);
+  assert.deepEqual(g.titles(), ["Erinnerung: Luftfilter G4: wechseln", "Kaffee mit Eva", "Luftfilter G4", "Rauchfangkehrer"]);
   // Verschieben in Google kommt zurück, und die Kennung liegt für das Handy in Drive
   const e = [...g.events.values()].find(x => x.summary==="Luftfilter G4"); g.put(e.id, { summary:"Luftfilter G4 tauschen" });
   await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await page.waitForTimeout(500);

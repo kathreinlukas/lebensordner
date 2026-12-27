@@ -1218,7 +1218,7 @@ function openForm(kind, existing, google, opt={}){
   if (kind==="notiz" && !it.type) it.type = ({ideen:"idee",gedanken:"gedanke",aufgaben:"aufgabe",erinnerungen:"erinnerung"})[noteFilter] || "idee";
   if (kind==="vertrag" && !existing) Object.assign(it, { interval:"monatlich", noticeUnit:"monate", notice:1, minTerm:12, renewal:12 });
   if (kind==="termin" && !existing) it.date = iso(today());
-  const owner = !google && Store.all().some(x=>x.kind==="teil" || x.kind==="gegenstand") ? field("Gehört zu", ownerSelect(it)) : null;
+  const owner = !google && Store.all().some(x=>x.kind==="teil" || x.kind==="gegenstand") ? field("Gehört zu", ownerSelect(it)) : null, front = !!(opt.preset && opt.preset.house);
   const titles = { termin:"Termin", vertrag:"Vertrag", notiz:"Notiz" };
   const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (key==="time" || key==="endTime") delete it.dur; if (kind==="vertrag") updCalc(); }); return el; };
   const body = [];
@@ -1226,10 +1226,11 @@ function openForm(kind, existing, google, opt={}){
 
   if (kind==="termin"){
     body.push(field("Was?", inp("title","text",{placeholder:"z. B. Zahnarzt", autocomplete:"off"})));
+    if (front && owner) body.push(owner);
     body.push(h("div",{class:"grid2"}, field("Datum", inp("date","date")), field("Beginn", inp("time","time"), "leer = ganztägig")));
     body.push(colorField(it.color||"", k=>{ it.color = k; }));
     body.push(more(existing, h("div",{class:"grid2"}, field("Ende", inp("endTime","time")), field("Ort", inp("location","text",{placeholder:"optional"}))),
-      google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"), owner,
+      google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"), front ? null : owner,
       field("Notiz", inp("note","textarea",{placeholder:"Unterlagen mitnehmen …"}))));
   }
   if (kind==="notiz"){
@@ -1239,8 +1240,8 @@ function openForm(kind, existing, google, opt={}){
     body.push(field("Titel", inp("title","text",{placeholder:"Kurz und knapp", autocomplete:"off"})));
     body.push(field("Details", inp("body","textarea",{placeholder:"Alles, was dir dazu einfällt"})));
     dueBox = h("div",{class:"grid2"}, field("Fällig am", inp("due","date")), field("Uhrzeit", inp("dueTime","time")));
-    body.push(dueBox); showDue();
-    body.push(more(existing && (it.tags || it.item), owner, field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"}))));
+    body.push(dueBox); showDue(); if (front && owner) body.push(owner);
+    body.push(more(existing && (it.tags || it.item), front ? null : owner, field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"}))));
   }
   if (kind==="vertrag"){
     const extra = []; // steht unter „Mehr Angaben“
@@ -1803,18 +1804,27 @@ const itemName = id => { const g = id && Store.items.get(id); return g ? g.name 
 // Termin oder Erinnerung einem Gegenstand oder Ersatzteil zuordnen
 function ownerSelect(it){
   const group = (label, kind) => { const l = Store.all(kind).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de")); return l.length ? h("optgroup",{label}, l.map(x=>h("option",{value:x.id}, x.name))) : null; };
-  const s = h("select",{id:"f_item"}, h("option",{value:""},"nichts zuordnen"), group("Ersatzteile","teil"), group("Gegenstände","gegenstand")); s.value = it.item||""; if (s.selectedIndex<0) s.value = "";
+  const s = h("select",{id:"f_item"}, h("option",{value:""}, it.house ? "Haus allgemein" : "nichts zuordnen"), group("Ersatzteile","teil"), group("Gegenstände","gegenstand")); s.value = it.item||""; if (s.selectedIndex<0) s.value = "";
   s.addEventListener("change", ()=>{ it.item = s.value; }); return s;
 }
-// Termine und Erinnerungen zu einem Gegenstand oder Ersatzteil; sie stehen auch unter Termine, Heute und im Google Kalender
+// Termine und Erinnerungen fürs Haus: einem Gegenstand oder Ersatzteil zugeordnet (item) oder allgemein (house); sie stehen auch unter Termine, Heute und im Google Kalender
+const dayOf = e => (e.kind==="termin" ? e.date : e.due) || "";
+function houseDates(id){
+  const now = iso(today()), all = Store.all().filter(e => (e.kind==="termin" || e.kind==="notiz") && (id ? e.item===id : e.house || itemName(e.item))).sort((a,b)=>(dayOf(a)||"9").localeCompare(dayOf(b)||"9") || (a.time||a.dueTime||"").localeCompare(b.time||b.dueTime||""));
+  const past = e => !!e.done || (e.kind==="termin" && Kalender.lastDay(Kalender.fromTermin(e)) < now);
+  return { open:all.filter(e=>!past(e)), past:all.filter(past).reverse() };
+}
+function dateRow(e, back, named){
+  const d = parse(dayOf(e)), late = e.kind==="notiz" && !e.done && d && d < today(), gone = e.done ? "erledigt" : "";
+  return h("button",{class:"row", type:"button", onclick:()=>openForm(e.kind, e, null, { back })}, d ? dateBox(d) : null,
+    h("div",{class:"main"}, h("span",{class:"t"}, e.title||"(ohne Titel)"), h("span",{class:"m"}, [e.kind==="termin" ? "Termin" : TYPE_LABEL[e.type], e.time||e.dueTime ? (e.time||e.dueTime)+" Uhr" : "", named ? itemName(e.item) : "", gone].filter(Boolean).join(", "))),
+    late ? h("span",{class:"pill warn"}, "überfällig") : null);
+}
 function datesOf(x, back){
-  const now = iso(today()), day = e => e.kind==="termin" ? e.date : e.due, past = e => !!e.done || (day(e)||"9") < now && e.kind==="termin";
-  const all = Store.all().filter(e => e.item===x.id && (e.kind==="termin" || e.kind==="notiz")).sort((a,b)=>(day(a)||"9").localeCompare(day(b)||"9"));
-  const list = all.filter(e=>!past(e)).concat(all.filter(past).reverse().slice(0,3)), add = (kind, extra) => () => openForm(kind, null, null, { back, preset:{ item:x.id, title:x.name+": ", ...extra } });
+  const { open, past } = houseDates(x.id), list = open.concat(past.slice(0,3)), add = (kind, extra) => () => openForm(kind, null, null, { back, preset:{ item:x.id, title:x.name+": ", ...extra } });
   return [h("div",{class:"sec-h"}, h("h3",null,"Termine und Erinnerungen")),
-    list.length ? h("div",{class:"list"}, list.map(e => h("button",{class:"row", type:"button", onclick:()=>openForm(e.kind, e, null, { back })}, parse(day(e)) ? dateBox(parse(day(e))) : null,
-      h("div",{class:"main"}, h("span",{class:"t"}, e.title||"(ohne Titel)"), h("span",{class:"m"}, [e.kind==="termin" ? "Termin" : TYPE_LABEL[e.type], e.time||e.dueTime ? (e.time||e.dueTime)+" Uhr" : "", e.done ? "erledigt" : past(e) ? "vorbei" : ""].filter(Boolean).join(", ")))))) : h("p",{class:"sub", style:"margin:0"}, "Noch nichts eingetragen."),
-    h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:add("termin")}, "+ Termin"), h("button",{class:"btn ghost sm", type:"button", onclick:add("notiz", { type:"erinnerung", due:now })}, "+ Erinnerung"))];
+    list.length ? h("div",{class:"list"}, list.map(e => dateRow(e, back))) : h("p",{class:"sub", style:"margin:0"}, "Noch nichts eingetragen."),
+    h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:add("termin")}, "+ Termin"), h("button",{class:"btn ghost sm", type:"button", onclick:add("notiz", { type:"erinnerung", due:iso(today()) })}, "+ Erinnerung"))];
 }
 const photoOf = x => (x.docs||[]).find(d => d.type==="image/jpeg");
 const thumb = (x, icon) => { const el = h("span",{class:"thumb", html:ICON[icon||"haus"]}), p = photoOf(x); return p ? Docs.show(p, el) : el; };
@@ -1938,9 +1948,11 @@ function openGekauft(t){
   });
 }
 function openHausNew(){
+  const date = kind => () => openForm(kind, null, null, { preset:{ house:true, ...(kind==="notiz" ? { type:"erinnerung", due:iso(today()) } : {}) } });
   if (hausTab==="inventar") return openGegenstand(); if (hausTab==="teile") return openTeil();
   closeSheet(); const opt = (icon, label, open) => h("button",{class:"a-"+icon, type:"button", onclick:open}, h("span",{html:ICON[icon]}), label);
-  hausSheet("Neu im Haus", [h("div",{class:"kinds"}, opt("haus","Gegenstand",()=>openGegenstand()), opt("haus","Ersatzteil",()=>openTeil()), opt("finanzen","Ausgabe",()=>openBooking()))]);
+  if (hausTab==="termine") return hausSheet("Neu fürs Haus", [h("div",{class:"kinds"}, opt("termine","Termin",date("termin")), opt("notizen","Erinnerung",date("notiz")))]);
+  hausSheet("Neu im Haus", [h("div",{class:"kinds"}, opt("haus","Gegenstand",()=>openGegenstand()), opt("haus","Ersatzteil",()=>openTeil()), opt("termine","Termin",date("termin")), opt("notizen","Erinnerung",date("notiz")), opt("finanzen","Ausgabe",()=>openBooking()))]);
 }
 function buyRow(t){
   const url = /^https:\/\//.test(t.url||"") ? t.url : null;
@@ -1952,12 +1964,21 @@ function exportInventar(){
   shareText("\ufeff"+[["Gegenstand","Raum","Art","Marke","Modell","Seriennummer","Gekauft am","Händler","Preis","Garantie bis"]].concat(rows.map(g=>[g.name,g.room,g.category,g.brand,g.model,g.serial,g.bought?fmt(parse(g.bought)):"",g.shop,g.price?String(g.price).replace(".",","):"",g.warranty?fmt(parse(g.warranty)):""])).map(r=>r.map(q).join(";")).join("\r\n"), "inventar-"+iso(today())+".csv", "text/csv", "Inventar");
 }
 function vHausBereich(){
-  const chips = h("div",{class:"chips"}, [["uebersicht","Übersicht"],["inventar","Inventar"],["teile","Ersatzteile"],["kosten","Kosten"]].map(([k,l]) => h("button",{class:"chip", "aria-pressed":String(hausTab===k), onclick:()=>{ hausTab=k; hausQuery=""; render(); }}, l)));
+  const chips = h("div",{class:"chips"}, [["uebersicht","Übersicht"],["termine","Termine"],["inventar","Inventar"],["teile","Ersatzteile"],["kosten","Kosten"]].map(([k,l]) => h("button",{class:"chip", "aria-pressed":String(hausTab===k), onclick:()=>{ hausTab=k; hausQuery=""; render(); }}, l)));
   if (hausTab==="kosten") return vHaus(chips);
   const items = Store.all("gegenstand"), parts = Store.all("teil").sort((a,b)=>(a.name||"").localeCompare(b.name||"","de")), low = parts.filter(t=>Haus.lacking(t)), value = sum(items.map(g=>Number(g.price)||0)), out = [];
   const count = (n, one, many) => n+" "+(n===1 ? one : many);
   const search = (id, label, list) => { const s = h("input",{type:"search", id, placeholder:label, "aria-label":label, value:hausQuery}), box = h("div",{style:"display:flex;flex-direction:column;gap:18px"}); const draw = () => box.replaceChildren(...list(hausQuery.trim().toLowerCase())); s.addEventListener("input", ()=>{ hausQuery = s.value; draw(); }); draw(); return [s, box]; };
   const hit = (x, q) => !q || [x.name,x.room,x.category,x.brand,x.model,x.serial,x.number,x.place,x.shop,x.note,itemName(x.item)].join(" ").toLowerCase().includes(q), none = () => h("div",{class:"empty"}, "Nichts gefunden.");
+  if (hausTab==="termine") {
+    const { open, past } = houseDates(), months = new Map();
+    open.forEach(e => { const d = parse(dayOf(e)), k = !d ? "Ohne Datum" : d < today() ? "Überfällig und laufend" : d.toLocaleDateString("de-DE",{month:"long", year:"numeric"}); if (!months.has(k)) months.set(k, []); months.get(k).push(e); });
+    const lead = h("div",null, h("div",{class:"big"}, String(open.length)), h("div",{class:"under"}, (open.length===1 ? "Termin oder Erinnerung" : "Termine und Erinnerungen")+" fürs Haus"), chips);
+    if (!open.length) out.push(h("div",{class:"empty"}, h("b",null,"Nichts geplant."), "Tippe auf das Plus, um einen Termin oder eine Erinnerung fürs Haus einzutragen, zum Beispiel für den Filterwechsel."));
+    months.forEach((l, k) => out.push(h("section",null, h("h2",null,k), h("div",{class:"list"}, l.map(e=>dateRow(e, null, true))))));
+    if (past.length) out.push(h("details",{class:"more"}, h("summary",null,"Vorbei oder erledigt ("+past.length+")"), h("div",{class:"list"}, past.slice(0,50).map(e=>dateRow(e, null, true)))));
+    return { lead, body:out };
+  }
   if (hausTab==="inventar") {
     const lead = h("div",null, h("div",{class:"big"}, eur(value)), h("div",{class:"under"}, "Kaufpreis von "+count(items.length,"Gegenstand","Gegenständen")), chips);
     if (!items.length) return { lead, body:[h("div",{class:"empty"}, h("b",null,"Noch kein Inventar."), "Erfasse Geräte und Wertsachen mit Foto, Rechnung und Garantie. Tippe dafür auf das Plus.")] };
