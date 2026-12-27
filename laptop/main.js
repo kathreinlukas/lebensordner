@@ -47,8 +47,8 @@ const HANDLERS = {
     await Aktualisieren.start(file); app.quit();
   })().finally(() => { updating = null; }),
   "url.open": async ({ url }) => { openWeb(url); },
-  "drive.status": async () => ({ ready:zugang.ready() }),
-  "drive.signIn": async () => { await zugang.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } },
+  "drive.status": async () => ({ ready:zugang.ready(), calendar:zugang.calendar() }),
+  "drive.signIn": async o => { await zugang.signIn(o); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } },
   "drive.signOut": () => zugang.signOut(),
   "drive.request": o => zugang.request(o),
   "drive.chooseKey": async () => {

@@ -34,7 +34,7 @@ function merge(st, items, file, r){
   let changed = false;
   const unseen = id => !own && st.dirty[id] && st.dirty[id] > known;   // das andere Gerät kannte unsere Änderung nicht
   const isNew = x => !!base && base[x.id] !== (x.updated||0);          // und wir seine nicht
-  const lost = x => { if (x.kind==="konflikt") return; const id = "konflikt-"+x.id+"-"+(x.updated||0);
+  const lost = x => { if (x.kind==="konflikt" || x.kind==="gcal") return; const id = "konflikt-"+x.id+"-"+(x.updated||0);
     if (!items.has(id) && !st.gone[id]) { items.set(id, { id, kind:"konflikt", of:x.id, item:x, created:x.updated||0, updated:x.updated||0 }); changed = true; } };
   const seen = {};
   for (const x of r.items || []) {

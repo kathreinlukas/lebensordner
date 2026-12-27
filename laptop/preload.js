@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld("Laptop", {
   DriveAuth: {
     status: () => call("drive.status"), chooseKey: () => call("drive.chooseKey"), signOut: () => call("drive.signOut"),
     // Fehler mit Code: als Wert, weil contextBridge bei Fehlern nur den Text durchlässt
-    signIn: async () => { const r = await raw("drive.signIn"); return r.error || {}; },
+    signIn: async o => { const r = await raw("drive.signIn", o); return r.error || {}; },
     request: async o => { const r = await raw("drive.request", o); return r.error ? { code:r.error.code||"HTTP", message:r.error.message } : r.value; }
   }
 });

@@ -31,3 +31,7 @@ test("Ersatzteile unter Mindestbestand, Garantie und Räume", () => {
   const g = H.groupBy([{ name:"b" }, { name:"Pumpe", room:"Keller", price:100 }, { name:"Boiler", room:"Keller", price:"50" }], "room");
   assert.deepEqual(g.map(x=>[x.name,x.value,x.list.map(i=>i.name).join()]), [["Keller",150,"Boiler,Pumpe"],["Ohne Raum",0,"b"]]);
 });
+test("Ersatzteile nach Kategorie, ohne Kategorie zuletzt", () => {
+  const g = H.groupBy([{ name:"b" },{ name:"a", category:"Filter" },{ name:"c", category:"Batterien " }], "category", "Ohne Kategorie");
+  assert.deepEqual(g.map(x => x.name), ["Batterien","Filter","Ohne Kategorie"]);
+});

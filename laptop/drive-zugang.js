@@ -1,7 +1,7 @@
 /* Anmeldung bei Google für die Laptop-App: OAuth 2.0 für Desktop-Apps mit PKCE und Rückkehr über 127.0.0.1.
    Zugangsdatei und Anmeldung bleiben im Hauptprozess, die Oberfläche bekommt sie nie zu sehen. */
 const http = require("node:http"), crypto = require("node:crypto");
-const SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE = "https://www.googleapis.com/auth/drive.file", CALENDAR = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
 const err = (code, message) => Object.assign(new Error(message), { code });
 
 function parseKey(text){
@@ -22,9 +22,9 @@ function create({ secrets, open, fetch, ends = {}, timeout = 300000 }){
     try { r = await fetch(TOKEN, { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" }, body:new URLSearchParams({ client_id:s.key.client_id, client_secret:s.key.client_secret, ...params }).toString() }); }
     catch(e){ throw err("OFFLINE", "Keine Verbindung zu Google."); }
     const t = await r.json().catch(() => ({}));
-    if (!r.ok) { if (t.error==="invalid_grant") { secrets.set({ key:s.key }); access = null; throw err("AUTH", "Die Anmeldung bei Google ist abgelaufen."); } throw err(r.status>=500 ? "OFFLINE" : "AUTH", t.error_description || t.error || "Google antwortet mit Fehler "+r.status+"."); }
+    if (!r.ok) { if (t.error==="invalid_grant") { secrets.set({ key:s.key, wants:s.wants }); access = null; throw err("AUTH", "Die Anmeldung bei Google ist abgelaufen."); } throw err(r.status>=500 ? "OFFLINE" : "AUTH", t.error_description || t.error || "Google antwortet mit Fehler "+r.status+"."); }
     access = t.access_token; until = Date.now() + (t.expires_in||3600)*1000 - 60000;
-    if (t.refresh_token) secrets.set({ key:s.key, refresh:t.refresh_token });
+    if (t.refresh_token) secrets.set({ key:s.key, wants:s.wants, refresh:t.refresh_token, scope:t.scope||"" });
     return access;
   }
   function token(){
@@ -32,8 +32,12 @@ function create({ secrets, open, fetch, ends = {}, timeout = 300000 }){
     const s = secrets.get(); if (!s.key || !s.refresh) return Promise.reject(err("AUTH", "Noch nicht bei Google angemeldet."));
     return running || (running = exchange({ grant_type:"refresh_token", refresh_token:s.refresh }).finally(() => { running = null; }));
   }
-  async function signIn(){
+  const calendar = () => CALENDAR.every(x => (secrets.get().scope||"").split(" ").includes(x));
+  // Der Kalender kommt erst dazu, wenn er gebraucht wird, und bleibt dann auch bei späteren Anmeldungen dabei
+  async function signIn(o){
     if (!secrets.get().key) throw err("KEY", "Wähle zuerst die Zugangsdatei aus.");
+    if (o && o.calendar) secrets.set({ ...secrets.get(), wants:true });
+    const scope = [DRIVE].concat(secrets.get().wants ? CALENDAR : []).join(" ");
     if (cancel) cancel(); // neuer Versuch ersetzt einen offenen
     const verifier = crypto.randomBytes(48).toString("base64url"), state = crypto.randomBytes(24).toString("base64url");
     const server = http.createServer(); let timer;
@@ -50,18 +54,20 @@ function create({ secrets, open, fetch, ends = {}, timeout = 300000 }){
         });
       });
       code.catch(() => {});
-      await open(AUTH+"?"+new URLSearchParams({ client_id:secrets.get().key.client_id, redirect_uri:redirect, response_type:"code", scope:SCOPE, access_type:"offline", prompt:"consent", state, code_challenge:crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method:"S256" }));
+      await open(AUTH+"?"+new URLSearchParams({ client_id:secrets.get().key.client_id, redirect_uri:redirect, response_type:"code", scope, access_type:"offline", prompt:"consent", state, code_challenge:crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method:"S256" }));
       await exchange({ grant_type:"authorization_code", code:await code, code_verifier:verifier, redirect_uri:redirect });
     } finally { clearTimeout(timer); cancel = null; server.close(); }
   }
   async function request(o, again){
-    // nur die Drive-Schnittstelle, sonst nichts
-    if (!/^\/(upload\/)?drive\/v3\/files([/?]|$)/.test(o.path) || !["GET","POST","PATCH","PUT"].includes(o.method)) throw err("HTTP", "Unzulässige Anfrage");
+    // nur Drive-Dateien und Kalendertermine, sonst nichts
+    const drive = /^\/(upload\/)?drive\/v3\/files([/?]|$)/.test(o.path) && ["GET","POST","PATCH","PUT"].includes(o.method);
+    const cal = (/^\/calendar\/v3\/users\/me\/calendarList\?/.test(o.path) && o.method==="GET") || (/^\/calendar\/v3\/calendars\/[^/?]+\/events([/?]|$)/.test(o.path) && ["GET","POST","PATCH","DELETE"].includes(o.method));
+    if (!drive && !cal) throw err("HTTP", "Unzulässige Anfrage");
     const t = await token(); let r, body;
     try {
       r = await fetch(API+o.path, { method:o.method, headers:{ ...o.headers, Authorization:"Bearer "+t }, body:o.body ?? undefined });
       body = o.as==="bytes" ? new Uint8Array(await r.arrayBuffer()) : await r.text();
-    } catch(e){ throw err("OFFLINE", "Keine Verbindung zu Google Drive."); }
+    } catch(e){ throw err("OFFLINE", "Keine Verbindung zu Google."); }
     if (r.status===401 && !again) { access = null; return request(o, true); }
     const loc = r.headers.get("location");
     return { status:r.status, body, location: loc && loc.startsWith(API) ? loc.slice(API.length) : null };
@@ -70,6 +76,6 @@ function create({ secrets, open, fetch, ends = {}, timeout = 300000 }){
     const s = secrets.get(); secrets.set(s.key ? { key:s.key } : {}); access = null;
     if (s.refresh) await fetch(REVOKE, { method:"POST", headers:{ "Content-Type":"application/x-www-form-urlencoded" }, body:new URLSearchParams({ token:s.refresh }).toString() }).catch(() => {});
   }
-  return { token, signIn, signOut, request, setKey(text){ secrets.set({ key:parseKey(text) }); access = null; }, ready:() => !!secrets.get().key };
+  return { token, signIn, signOut, request, calendar, setKey(text){ secrets.set({ key:parseKey(text) }); access = null; }, ready:() => !!secrets.get().key };
 }
 module.exports = { create, parseKey };

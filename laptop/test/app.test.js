@@ -36,7 +36,7 @@ async function phone(g, browser){
 }
 const settings = async p => { if (await p.locator("#syncCard").count()===0) await p.click("#gearBtn"); };
 const home = p => p.locator("nav.tabs button").first().click();
-const synced = async p => { await settings(p); await p.getByRole("button", { name:"Jetzt abgleichen" }).click(); await p.waitForTimeout(700); };
+const synced = async p => { await settings(p); await p.locator("#syncCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await p.waitForTimeout(700); };
 async function note(p, title){ await p.locator("nav.tabs button").nth(3).click(); await p.click("#fab"); await p.locator(".sheet input[type=text]").first().fill(title); await p.getByRole("button", { name:"Speichern" }).click(); await p.waitForTimeout(250); }
 const seen = async (p, text) => { await p.locator("nav.tabs button").nth(3).click(); await p.waitForTimeout(60); return p.locator("main").getByText(text, { exact:true }).count(); };
 
@@ -102,4 +102,34 @@ test("Update direkt in der App", async t => {
   await page.getByRole("button", { name:"Jetzt installieren" }).first().click(); await page.getByText("Installation startet").first().waitFor();
   if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-update.png" });
   assert.ok(fs.readFileSync(path.join(dir, "update", "Lebensordner-99.0.0-Setup.exe")).equals(data)); assert.deepEqual(page.errors, []);
+});
+
+test("Google Kalender und Ersatzteile am Laptop", async t => {
+  const g = await Google.start(), dir = tmp(), key = path.join(dir, "client_secret.json"); fs.writeFileSync(key, JSON.stringify(Google.KEY));
+  const { app, page } = await laptop(g, dir, key); t.after(async () => { await app.close().catch(()=>{}); g.stop(); });
+  const day = n => { const d = new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }, button = name => page.getByRole("button", { name, exact:true });
+  g.put("k", { summary:"Kaffee mit Eva", start:{ date:day(2) }, end:{ date:day(3) } });
+  // zuerst nur Drive, der Kalender kommt mit einer zweiten Anmeldung dazu
+  await settings(page); await button("Zugangsdatei auswählen").click(); await page.click("#syncConnect"); await page.getByText("Zuletzt abgeglichen:").waitFor();
+  g.calendarScope = false; await page.locator("#calCard").getByRole("button", { name:"Verbinden" }).click(); await page.getByText("Setze bei der Anmeldung alle Häkchen").waitFor();
+  g.calendarScope = true; await page.locator("#calCard").getByRole("button", { name:"Verbinden" }).click(); await page.locator("#calTarget").waitFor();
+  if (SHOTS) await page.locator("#calCard").screenshot({ path:SHOTS+"/laptop-kalender.png" });
+  await page.locator("nav.tabs button").nth(1).click(); await page.getByText("Kaffee mit Eva").first().waitFor();
+
+  await page.locator("nav.tabs button").nth(5).click(); await button("Ersatzteile").click(); await page.click("#fab");
+  await page.fill("#h_name", "Luftfilter G4"); await page.fill("#h_category", "Filter"); await button("Speichern").click();
+  await page.getByRole("heading", { name:"Vorrat" }).or(page.getByRole("heading", { name:"Filter" })).first().waitFor(); assert.equal(await page.getByRole("heading", { name:"Filter" }).count(), 1);
+  await page.locator("main button.main", { hasText:"Luftfilter G4" }).click(); await button("+ Erinnerung").click();
+  await page.fill("#f_title", "Luftfilter G4: wechseln"); await page.fill("#f_due", day(30)); await button("Speichern").click();
+  await page.locator(".sheet").getByText("Luftfilter G4: wechseln").waitFor(); await button("+ Termin").click(); await page.fill("#f_date", day(5)); await button("Speichern").click();
+  await page.locator(".sheet .row", { hasText:"Termin" }).first().waitFor(); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-teil.png" });
+  await button("Schließen").click();
+  for (let i = 0; i < 40 && g.titles().length < 3; i++) await page.waitForTimeout(100);
+  assert.deepEqual(g.titles(), ["Erinnerung: Luftfilter G4: wechseln", "Kaffee mit Eva", "Luftfilter G4"]);
+  // Verschieben in Google kommt zurück, und die Kennung liegt für das Handy in Drive
+  const e = [...g.events.values()].find(x => x.summary==="Luftfilter G4"); g.put(e.id, { summary:"Luftfilter G4 tauschen" });
+  await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await page.waitForTimeout(500);
+  await page.locator("nav.tabs button").nth(1).click(); assert.equal(await page.locator("main").getByText("Luftfilter G4 tauschen").count(), 1);
+  await synced(page); const own = JSON.parse(String([...g.files.values()].find(f => f.name.startsWith("lebensordner-daten-")).body));
+  assert.ok(own.items.some(x => x.kind==="gcal" && x.gid===e.id)); assert.deepEqual(page.errors, []);
 });

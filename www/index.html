@@ -336,6 +336,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 
 <script src="mieweg.js"></script>
 <script src="kalender.js"></script>
+<script src="google-kalender.js"></script>
 <script src="haus.js"></script>
 <script src="abgleich.js"></script>
 <script>
@@ -644,11 +645,19 @@ function contractCalLink(c, info){
 
 /* ---------- Google Kalender: über den Kalender auf dem Handy, den das Google-Konto abgleicht (Logik in kalender.js) ---------- */
 const CAL_KEY = "lebensordner.gcal.v1";
+// Laptop: Google Kalender direkt über das Internet, mit derselben Schnittstelle wie der Kalenderspeicher auf dem Handy
+const WebCalendar = Laptop && Laptop.DriveAuth && window.GoogleKalender ? (() => {
+  const auth = Laptop.DriveAuth, state = async () => ({ calendar: (await auth.status()).calendar ? "granted" : "denied" });
+  const g = GoogleKalender.create(async o => { const r = await auth.request(o); if (r.code) throw Object.assign(new Error(r.message), { code:r.code, denied:r.code==="AUTH" }); return r; });
+  return Object.assign(g, { checkPermissions:state,
+    async requestPermissions(){ if ((await state()).calendar === "granted" && !Cal.denied) return state(); toast("Melde dich im Browser bei Google an."); const r = await auth.signIn({ calendar:true }); if (r.code || r.message) throw new Error(r.message); g.reset(); return state(); },
+    async openEvent({ id }){ const url = g.linkOf(id); if (!url) throw new Error("Der Termin ist in Google nicht mehr vorhanden."); await P("Browser").open({ url }); } });
+})() : null;
 const calKey = c => c.account+"|"+c.owner; // bleibt gleich, auch wenn Android den Kalender neu anlegt
 const Cal = {
   cfg: { on:false, target:null, shown:[], tasks:true, contracts:true }, links: {}, colors: {}, // colors: in der App gewählte Farben für Termine, die nur in Google stehen
   calendars: [], events: [], held: [], error: null, last: null, waiting: 0, busy: false, again: false, _t: null,
-  bridge(){ return P("DeviceCalendar"); },
+  bridge(){ return P("DeviceCalendar") || WebCalendar; },
   async load(){
     const pref = P("Preferences"); if (!pref || !this.bridge()) return;
     try { const d = JSON.parse((await pref.get({ key: CAL_KEY })).value || "{}"); Object.assign(this.cfg, d.cfg); this.links = d.links || {}; this.colors = d.colors || {}; }
@@ -663,12 +672,12 @@ const Cal = {
     const b = this.bridge(); if (!b) return;
     try {
       const st = await b.requestPermissions();
-      if (st.calendar !== "granted") { toast("Ohne Kalenderzugriff geht es nicht. Erlauben kannst du ihn in den Android-Einstellungen unter Apps › Lebensordner › Berechtigungen."); return; }
+      if (st.calendar !== "granted") { toast(Laptop ? "Der Zugriff auf den Kalender fehlt. Setze bei der Anmeldung alle Häkchen." : "Ohne Kalenderzugriff geht es nicht. Erlauben kannst du ihn in den Android-Einstellungen unter Apps › Lebensordner › Berechtigungen."); return; }
       this.calendars = (await b.listCalendars()).calendars;
     } catch(e){ toast("Kalender nicht erreichbar: "+(e && e.message || e)); return; }
     if (this.target()) return this.start(this.target()); // war schon einmal verbunden
     const list = this.choices();
-    if (!list.length) { toast("Kein Google Kalender auf diesem Handy gefunden. Öffne einmal die App „Google Kalender“ und schalte dort die Synchronisierung ein."); return; }
+    if (!list.length) { toast(Laptop ? "In deinem Google-Konto ist kein Kalender, in den du schreiben darfst." : "Kein Google Kalender auf diesem Handy gefunden. Öffne einmal die App „Google Kalender“ und schalte dort die Synchronisierung ein."); return; }
     if (new Set(list.map(c=>c.account)).size === 1) return this.start(list.find(c=>c.owner===c.account) || list[0]);
     closeSheet();
     const scrim = h("div",{class:"scrim a-termine", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Kalender wählen"}, h("div",{class:"grab"}),
@@ -699,6 +708,16 @@ const Cal = {
     });
     return out;
   },
+  // Welches Gerät einen Eintrag in Google angelegt hat, steht als Eintrag der Art „gcal“ daneben und geht mit dem Drive-Abgleich an das andere
+  claims(){
+    if (!Sync.st.on) return undefined;
+    const key = id => "gcal-"+id, touch = () => { Store.persist(); };
+    Store.all("gcal").forEach(c => { if (!Store.items.has(c.of)) { Abgleich.drop(Sync.st, c.id, c, Date.now()); Store.items.delete(c.id); touch(); } });
+    return { get: id => Store.items.get(key(id)),
+      set: (id, gid) => { const k = key(id), old = Store.items.get(k), now = Date.now(); Store.items.set(k, { id:k, kind:"gcal", of:id, gid:gid||"", by:Sync.st.me, at:now, created:old ? old.created : now, updated:Abgleich.stamp(Sync.st, k, old, now) }); touch(); },
+      drop: id => { const k = key(id), old = Store.items.get(k); if (old) { Abgleich.drop(Sync.st, k, old, Date.now()); Store.items.delete(k); touch(); } },
+      gids: () => new Set(Store.all("gcal").map(c => c.gid).filter(Boolean)) };
+  },
   soon(){ if (!this.cfg.on || !this.bridge()) return; clearTimeout(this._t); this._t = setTimeout(() => this.sync(), 400); },
   async sync(decision){
     const b = this.bridge(); if (!b || !this.cfg.on) return;
@@ -711,13 +730,13 @@ const Cal = {
       if ((await b.checkPermissions()).calendar !== "granted") throw Object.assign(new Error("Der App fehlt der Zugriff auf den Kalender."), { denied:true });
       this.calendars = (await b.listCalendars()).calendars;
       const target = this.target();
-      const r = await Kalender.run({ bridge:b, calendars:this.google(), target: target ? target.id : null, now:Date.now(), days:365, decision, links:this.links,
+      const r = await Kalender.run({ bridge:b, calendars:this.google(), target: target ? target.id : null, now:Date.now(), days:365, decision, links:this.links, claims:this.claims(), me:Sync.st.me,
         shown: this.google().filter(c => this.cfg.shown.includes(calKey(c))).map(c => c.id), entries: this.entries(),
         cb: { save: () => this.save(),
           apply: (e, value, changed) => { const x = Store.items.get(e.id); if (x) Store.put((e.type==="termin" ? Kalender.applyTermin : Kalender.applyNotiz)(x, value, changed)); },
           drop: (e, why) => { const x = Store.items.get(e.id); if (x) { gone.push({ x, why }); Store.remove(e.id); } } } });
       this.events = r.events; this.held = r.held; this.waiting = r.waiting; this.last = Date.now(); this.denied = false;
-      this.error = !target ? "Der gewählte Kalender ist nicht mehr auf dem Handy." : !target.synced ? "Für „"+target.name+"“ ist die Synchronisierung ausgeschaltet. Schalte sie in der App „Google Kalender“ wieder ein." : null;
+      this.error = !target ? Laptop ? "Den gewählten Kalender gibt es nicht mehr." : "Der gewählte Kalender ist nicht mehr auf dem Handy." : !target.synced ? "Für „"+target.name+"“ ist die Synchronisierung ausgeschaltet. Schalte sie in der App „Google Kalender“ wieder ein." : null;
     } catch(e){ console.error(e); this.denied = !!(e && e.denied); if (this.denied) this.events = []; this.error = e && e.message || String(e); }
     finally { this.busy = false; await this.save().catch(()=>{}); }
     if (tab==="mehr" || before !== JSON.stringify([this.events, this.error, this.held.length, this.waiting])) render();
@@ -735,7 +754,7 @@ const Cal = {
   async open(ev, begin, end){ try { await this.bridge().openEvent({ id:ev, begin, end }); } catch(e){ toast(e && e.message || "Keine Kalender-App gefunden"); } },
   banner(){
     if (!this.cfg.on || !this.bridge()) return null;
-    if (this.denied) return h("div",{class:"card"}, h("p",null, h("b",null,"Google Kalender ist getrennt. "), this.error), h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.connect()}, "Zugriff erlauben")));
+    if (this.denied) return h("div",{class:"card"}, h("p",null, h("b",null,"Google Kalender ist getrennt. "), this.error), h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>this.connect()}, Laptop ? "Anmelden" : "Zugriff erlauben")));
     if (!this.held.length) return null;
     const names = this.held.slice(0,3).map(e=>"„"+e.ev.title+"“").join(", ");
     return h("div",{class:"card"}, h("p",null, h("b",null, this.held.length+" Termine fehlen im Google Kalender: "), names+(this.held.length>3 ? " und "+(this.held.length-3)+" weitere." : ".")),
@@ -745,6 +764,7 @@ const Cal = {
     if (!this.bridge()) return null;
     const box = h("div",{class:"card", id:"calCard"}, h("h2",null,"Google Kalender"));
     if (!this.cfg.on) {
+      if (Laptop && !Sync.ready) { box.append(h("p",{class:"sub"},"Dafür braucht die App dieselbe Zugangsdatei wie für den Abgleich mit dem Handy."), h("div",{class:"btns"}, h("button",{class:"btn ghost", type:"button", onclick:()=>Sync.chooseKey()}, "Datei für Google auswählen"))); return box; }
       box.append(h("p",{class:"sub"},"Termine, offene Aufgaben mit Datum und Kündigungsfristen stehen dann von selbst in deinem Google Kalender, und deine Google-Termine erscheinen hier. Änderungen gelten in beide Richtungen."),
         h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", onclick:()=>this.connect()}, "Verbinden")));
       return box;
@@ -760,7 +780,7 @@ const Cal = {
     }
     box.append(check("calTasks","Aufgaben und Erinnerungen mit Datum eintragen", this.cfg.tasks, (cfg,v)=>{ cfg.tasks = v; }), check("calContracts","Kündigungsfristen eintragen", this.cfg.contracts, (cfg,v)=>{ cfg.contracts = v; }));
     if (all.length) box.append(h("div",{class:"field"}, h("span",null,"In der App anzeigen"), all.map((c,n) => check("calShow"+n, label(c), this.cfg.shown.includes(calKey(c)), (cfg,v)=>{ cfg.shown = cfg.shown.filter(k=>k!==calKey(c)).concat(v ? [calKey(c)] : []); }))));
-    box.append(h("p",{class:"sub"},"Abgeglichen wird, sobald du die App öffnest oder etwas änderst. An Termine, die du hier anlegst, erinnert die App. An Termine aus Google erinnert Google."),
+    box.append(h("p",{class:"sub"},"Abgeglichen wird, sobald du die App öffnest oder etwas änderst. "+(Laptop ? "An Termine, die du hier anlegst, erinnert das Handy, sobald du dort die App einmal geöffnet hast." : "An Termine, die du hier anlegst, erinnert die App.")+" An Termine aus Google erinnert Google."),
       h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.sync()}, "Jetzt abgleichen"), h("button",{class:"btn ghost sm", type:"button", onclick:()=>this.disconnect()}, "Trennen")));
     return box;
   }
@@ -802,7 +822,7 @@ const Sync = {
     if (!this.error && !this.offline) toast("Mit Google Drive verbunden");
   },
   async disconnect(){
-    this.st.on = false; this.error = null; this.denied = false; await this.save(); if (this.bridge().signOut) await this.bridge().signOut(); render();
+    this.st.on = false; this.error = null; this.denied = false; await this.save(); if (this.bridge().signOut && !(Laptop && Cal.cfg.on)) await this.bridge().signOut(); render();
     toast("Abgleich beendet. Die Daten bleiben hier und in deinem Google Drive.");
   },
   async chooseKey(){
@@ -951,7 +971,7 @@ function terminEntry(v, src, open){
   const t = today(), start = parse(v.date), last = Kalender.lastDay(v), running = start < t;
   if (running && (v.time ? Kalender.span(v).end <= Date.now() : last < iso(t))) return null;
   const till = v.dur > 1440 ? "bis "+WD[parse(last).getDay()]+", "+fmt(parse(last)) : v.time ? (src.endTime ? "bis "+src.endTime+" Uhr" : null) : "ganztägig";
-  return { area:"termine", color:src.color, src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location].filter(Boolean).join(", "), open };
+  return { area:"termine", color:src.color, src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location, itemName(src.item)].filter(Boolean).join(", "), open };
 }
 // Einheitliche Einträge für Zeitleiste und „Das Wichtigste“: Bereich, Tag, Uhrzeit, Titel, Zusatz
 function planEntries(){
@@ -961,7 +981,7 @@ function planEntries(){
   Store.all("notiz").forEach(n => {
     const d = parse(n.due); if (!isTaskNote(n) || !d || (n.done && d < t)) return;
     const late = d < t;
-    out.push({ area:"notizen", src:n, d: late ? t : d, late, time: late ? "" : n.dueTime||"", title:n.title||"(ohne Titel)", meta: late ? "überfällig seit "+fmt(d) : TYPE_LABEL[n.type], task:n, open:()=>openForm("notiz", n) });
+    out.push({ area:"notizen", src:n, d: late ? t : d, late, time: late ? "" : n.dueTime||"", title:n.title||"(ohne Titel)", meta: [late ? "überfällig seit "+fmt(d) : TYPE_LABEL[n.type], itemName(n.item)].filter(Boolean).join(", "), task:n, open:()=>openForm("notiz", n) });
   });
   Store.all("vertrag").forEach(c => { const i = contractInfo(c); if (i.deadline && !i.anytime) {
     out.push({ area:"vertraege", src:c, d:i.deadline, days:i.days, quiet: isRolling(c, i) || isKept(c, i), time:"", title:c.name||"Vertrag", meta: isKept(c, i) ? "Kündigungsfrist, Vertrag bleibt" : "Letzter Tag zum Kündigen", open:()=>openForm("vertrag", c) });
@@ -1163,7 +1183,7 @@ function vMehr(){
   const ex = Store.all().filter(i=>i.example);
   out.push(h("div",{class:"card"},
     h("h2",null,"Deine Daten"),
-    h("p",{class:"sub"}, (Store.items.size-Store.all("konflikt").length)+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen, "+Store.all("gegenstand").length+" Gegenstände, "+Store.all("teil").length+" Ersatzteile. "+(Laptop ? "Alles liegt auf diesem Laptop" : "Alles liegt auf diesem Handy und in deiner Google-Sicherung")+(Sync.st.on ? ", dazu im Ordner „Lebensordner“ in deinem Google Drive" : "")+(Cal.cfg.on ? ". Termine und Fristen stehen zusätzlich in deinem Google Kalender." : ".")),
+    h("p",{class:"sub"}, (Store.items.size-Store.all("konflikt").length-Store.all("gcal").length)+" Einträge: "+Store.all("termin").length+" Termine, "+Store.all("vertrag").length+" Verträge, "+Store.all("notiz").length+" Notizen, "+Store.all("buchung").length+" Buchungen, "+Store.all("gegenstand").length+" Gegenstände, "+Store.all("teil").length+" Ersatzteile. "+(Laptop ? "Alles liegt auf diesem Laptop" : "Alles liegt auf diesem Handy und in deiner Google-Sicherung")+(Sync.st.on ? ", dazu im Ordner „Lebensordner“ in deinem Google Drive" : "")+(Cal.cfg.on ? ". Termine und Fristen stehen zusätzlich in deinem Google Kalender." : ".")),
     ex.length ? h("div",{class:"btns"}, h("button",{class:"btn danger sm", onclick:removeExamples}, ex.length+" Beispiele entfernen")) : null));
   return { body:out.filter(Boolean) };
 }
@@ -1192,12 +1212,13 @@ function openGoogle(g, x){
     h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:()=>{ closeSheet(); Cal.open(g.ev, s.begin, s.end); }}, "In Google Kalender öffnen"))));
   document.body.append(scrim);
 }
-function openForm(kind, existing, google){
-  closeSheet();
-  const it = existing ? Object.assign({}, existing) : { id:uid(), kind };
+function openForm(kind, existing, google, opt={}){
+  closeSheet(); const back = opt.back || (() => {});
+  const it = existing ? Object.assign({}, existing) : { id:uid(), kind, ...opt.preset };
   if (kind==="notiz" && !it.type) it.type = ({ideen:"idee",gedanken:"gedanke",aufgaben:"aufgabe",erinnerungen:"erinnerung"})[noteFilter] || "idee";
   if (kind==="vertrag" && !existing) Object.assign(it, { interval:"monatlich", noticeUnit:"monate", notice:1, minTerm:12, renewal:12 });
   if (kind==="termin" && !existing) it.date = iso(today());
+  const owner = !google && Store.all().some(x=>x.kind==="teil" || x.kind==="gegenstand") ? field("Gehört zu", ownerSelect(it)) : null;
   const titles = { termin:"Termin", vertrag:"Vertrag", notiz:"Notiz" };
   const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (key==="time" || key==="endTime") delete it.dur; if (kind==="vertrag") updCalc(); }); return el; };
   const body = [];
@@ -1208,7 +1229,7 @@ function openForm(kind, existing, google){
     body.push(h("div",{class:"grid2"}, field("Datum", inp("date","date")), field("Beginn", inp("time","time"), "leer = ganztägig")));
     body.push(colorField(it.color||"", k=>{ it.color = k; }));
     body.push(more(existing, h("div",{class:"grid2"}, field("Ende", inp("endTime","time")), field("Ort", inp("location","text",{placeholder:"optional"}))),
-      google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"),
+      google ? null : field("Erinnerung", (()=>{ const s=h("select",{id:"f_remind"}, [["-1","keine"],["0","zur Startzeit"],["15","15 Minuten vorher"],["60","1 Stunde vorher"],["180","3 Stunden vorher"],["1440","1 Tag vorher"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(it.remind===undefined?60:it.remind); s.addEventListener("change",()=>{ it.remind=Number(s.value); }); return s; })(), "Bei ganztägigen Terminen ab 8 Uhr gerechnet"), owner,
       field("Notiz", inp("note","textarea",{placeholder:"Unterlagen mitnehmen …"}))));
   }
   if (kind==="notiz"){
@@ -1219,7 +1240,7 @@ function openForm(kind, existing, google){
     body.push(field("Details", inp("body","textarea",{placeholder:"Alles, was dir dazu einfällt"})));
     dueBox = h("div",{class:"grid2"}, field("Fällig am", inp("due","date")), field("Uhrzeit", inp("dueTime","time")));
     body.push(dueBox); showDue();
-    body.push(more(existing && it.tags, field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"}))));
+    body.push(more(existing && (it.tags || it.item), owner, field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"}))));
   }
   if (kind==="vertrag"){
     const extra = []; // steht unter „Mehr Angaben“
@@ -1292,7 +1313,7 @@ function openForm(kind, existing, google){
   updCalc();
 
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
-  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent=google ? "In Google löschen?" : "Wirklich löschen?"; return; } if (google) { toGoogle(() => Cal.bridge().removeEvent({ id:google.ev }), "In Google gelöscht"); return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
+  if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent=google ? "In Google löschen?" : "Wirklich löschen?"; return; } if (google) { toGoogle(() => Cal.bridge().removeEvent({ id:google.ev }), "In Google gelöscht"); return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); back(); }); }
   async function toGoogle(work, done){
     try { await work(); closeSheet(); toast(done); } catch(e){ toast("Google Kalender: "+(e && e.message || e)); }
     Cal.soon();
@@ -1303,7 +1324,8 @@ function openForm(kind, existing, google){
     if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
     if (kind==="notiz" && !(it.title||"").trim() && !(it.body||"").trim()) { toast("Bitte etwas eintragen"); return false; }
     delete it.example;
-    Store.put(it); if (close) { closeSheet(); toast("Gespeichert"); }
+    if (it.item && it.title) it.title = it.title.replace(/:\s*$/, "");
+    Store.put(it); if (close) { closeSheet(); toast("Gespeichert"); back(); }
     return true;
   }
   const form = h("form",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":titles[kind], onsubmit:e=>{ e.preventDefault(); save(); }},
@@ -1778,6 +1800,22 @@ function openMieweg(){
 /* ---------- Haus: Inventar, Ersatzteile, Einkaufsliste und Hauskosten ---------- */
 let hausTab = "uebersicht", hausQuery = "";
 const itemName = id => { const g = id && Store.items.get(id); return g ? g.name : ""; };
+// Termin oder Erinnerung einem Gegenstand oder Ersatzteil zuordnen
+function ownerSelect(it){
+  const group = (label, kind) => { const l = Store.all(kind).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de")); return l.length ? h("optgroup",{label}, l.map(x=>h("option",{value:x.id}, x.name))) : null; };
+  const s = h("select",{id:"f_item"}, h("option",{value:""},"nichts zuordnen"), group("Ersatzteile","teil"), group("Gegenstände","gegenstand")); s.value = it.item||""; if (s.selectedIndex<0) s.value = "";
+  s.addEventListener("change", ()=>{ it.item = s.value; }); return s;
+}
+// Termine und Erinnerungen zu einem Gegenstand oder Ersatzteil; sie stehen auch unter Termine, Heute und im Google Kalender
+function datesOf(x, back){
+  const now = iso(today()), day = e => e.kind==="termin" ? e.date : e.due, past = e => !!e.done || (day(e)||"9") < now && e.kind==="termin";
+  const all = Store.all().filter(e => e.item===x.id && (e.kind==="termin" || e.kind==="notiz")).sort((a,b)=>(day(a)||"9").localeCompare(day(b)||"9"));
+  const list = all.filter(e=>!past(e)).concat(all.filter(past).reverse().slice(0,3)), add = (kind, extra) => () => openForm(kind, null, null, { back, preset:{ item:x.id, title:x.name+": ", ...extra } });
+  return [h("div",{class:"sec-h"}, h("h3",null,"Termine und Erinnerungen")),
+    list.length ? h("div",{class:"list"}, list.map(e => h("button",{class:"row", type:"button", onclick:()=>openForm(e.kind, e, null, { back })}, parse(day(e)) ? dateBox(parse(day(e))) : null,
+      h("div",{class:"main"}, h("span",{class:"t"}, e.title||"(ohne Titel)"), h("span",{class:"m"}, [e.kind==="termin" ? "Termin" : TYPE_LABEL[e.type], e.time||e.dueTime ? (e.time||e.dueTime)+" Uhr" : "", e.done ? "erledigt" : past(e) ? "vorbei" : ""].filter(Boolean).join(", ")))))) : h("p",{class:"sub", style:"margin:0"}, "Noch nichts eingetragen."),
+    h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:add("termin")}, "+ Termin"), h("button",{class:"btn ghost sm", type:"button", onclick:add("notiz", { type:"erinnerung", due:now })}, "+ Erinnerung"))];
+}
 const photoOf = x => (x.docs||[]).find(d => d.type==="image/jpeg");
 const thumb = (x, icon) => { const el = h("span",{class:"thumb", html:ICON[icon||"haus"]}), p = photoOf(x); return p ? Docs.show(p, el) : el; };
 function itemSelect(id, it){
@@ -1846,21 +1884,36 @@ function showGegenstand(id){
     files.length ? h("div",{class:"btns"}, files.map(d=>h("button",{class:"btn ghost sm", type:"button", onclick:()=>Docs.open(d)}, d.name))) : null,
     h("div",{class:"sec-h"}, h("h3",null,"Ersatzteile"), h("button",{class:"btn ghost sm", type:"button", onclick:()=>openTeil(null, { item:id })}, "+ Ersatzteil")),
     parts.length ? h("div",{class:"list"}, parts.map(partRow)) : h("p",{class:"sub", style:"margin:0"}, "Noch keine Ersatzteile zu diesem Gegenstand."),
+    ...datesOf(g, () => showGegenstand(id)),
     h("div",{class:"sec-h"}, h("h3",null, costs.length ? "Ausgaben: "+eur(sum(costs.map(b=>Number(b.amount)||0))) : "Ausgaben"), h("button",{class:"btn ghost sm", type:"button", onclick:()=>openBooking(null, { item:id, category:"Wohnen", haus:"Reparatur & Wartung", note:g.name+": " })}, "+ Ausgabe")),
     costs.length ? h("div",{class:"list"}, costs.map(b=>h("button",{class:"row", type:"button", onclick:()=>openBooking(b)}, dateBox(parse(b.date)), h("div",{class:"main"}, h("span",{class:"t"}, b.note||b.haus||"Ausgabe"), h("span",{class:"m"}, [b.haus, b.shop, b.repeat && b.repeat!=="keine" ? "Dauerauftrag" : ""].filter(Boolean).join(", "))), h("span",{class:"amt"}, eur(b.amount))))) : h("p",{class:"sub", style:"margin:0"}, "Noch keine Ausgaben zugeordnet."),
     h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:()=>openGegenstand(g)}, "Bearbeiten"))]);
+}
+function showTeil(id){
+  closeSheet(); const t = Store.items.get(id); if (!t) return;
+  const p = photoOf(t), low = Haus.lacking(t), url = /^https:\/\//.test(t.url||"") ? t.url : null, files = (t.docs||[]).filter(d=>d!==p);
+  const num = h("b",{"aria-label":"Vorrat"}, Number(t.stock)||0), change = d => { const cur = Store.items.get(id), n = Math.max(0, (Number(cur.stock)||0)+d); setStock(cur, n); num.textContent = n; };
+  const facts = [["Kategorie",t.category],["Passt zu",itemName(t.item)],["Lagerort",t.place],["Artikelnr.",t.number],["Händler",t.shop],["Stückpreis",t.price ? eur(t.price) : ""],["Mindestvorrat",t.min ? String(t.min) : ""],["Notiz",t.note]].filter(f=>f[1]);
+  hausSheet(t.name, [
+    p ? h("button",{type:"button", "aria-label":"Foto öffnen", style:"border:0;padding:0;background:none", onclick:()=>Docs.open(p)}, Docs.show(p, h("img",{class:"photo", alt:t.name}))) : null,
+    h("div",{class:"sec-h"}, h("h3",null,"Vorrat"), h("div",{class:"step"}, h("button",{type:"button", "aria-label":"Eins entnommen", onclick:()=>change(-1)}, "−"), num, h("button",{type:"button", "aria-label":"Eins dazu", onclick:()=>change(1)}, "+"))),
+    low ? h("div",{class:"btns"}, h("button",{class:"btn sm", type:"button", onclick:()=>openGekauft(t)}, "Gekauft"), url ? h("a",{class:"btn ghost sm", href:url, target:"_blank", rel:"noopener"}, "Shop") : null) : null,
+    facts.length ? h("dl",{class:"facts"}, facts.flatMap(([k,v])=>[h("dt",null,k), h("dd",null,v)])) : null,
+    files.length ? h("div",{class:"btns"}, files.map(d=>h("button",{class:"btn ghost sm", type:"button", onclick:()=>Docs.open(d)}, d.name))) : null,
+    ...datesOf(t, () => showTeil(id)),
+    h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:()=>openTeil(Store.items.get(id))}, "Bearbeiten"))]);
 }
 function openTeil(existing, preset){
   closeSheet();
   const it = existing ? Object.assign({}, existing) : Object.assign({ id:uid(), kind:"teil", stock:1, min:1 }, preset);
   const form = hausSheet((existing ? "" : "Neu: ")+"Ersatzteil", [
     field("Was ist es?", hausInput(it, "name", "text", { placeholder:"z. B. Luftfilter G4" })),
-    field("Passt zu", itemSelect("h_item", it)),
+    h("div",{class:"grid2"}, field("Kategorie", suggest(it, "category", Haus.PARTS.concat(Store.all("teil").map(t=>t.category)), { placeholder:"z. B. Filter" })), field("Passt zu", itemSelect("h_item", it))),
     h("div",{class:"grid2"}, field("Vorrat", hausInput(it, "stock", "zahl")), field("Mindestvorrat", hausInput(it, "min", "zahl"), "Ist weniger da, kommt es auf die Einkaufsliste.")),
     h("div",{class:"grid2"}, field("Artikelnummer", hausInput(it, "number", "text")), field("Lagerort", suggest(it, "place", Store.all("teil").map(t=>t.place), { placeholder:"z. B. Keller, Regal 2" }))),
     docsField(it, "Foto"),
     more(existing, h("div",{class:"grid2"}, field("Händler", hausInput(it, "shop", "text")), field("Preis je Stück (€)", hausInput(it, "price", "euro", { placeholder:"0,00" }))), field("Link zum Nachbestellen", hausInput(it, "url", "url", { placeholder:"https://…" })), field("Notiz", hausInput(it, "note", "textarea")))
-  ], () => { if (!(it.name||"").trim()) { toast("Bitte einen Namen eingeben"); return; } delete it.example; Docs.keep(it); Store.put(it); closeSheet(); toast("Gespeichert"); },
+  ], () => { if (!(it.name||"").trim()) { toast("Bitte einen Namen eingeben"); return; } delete it.example; it.category = (it.category||"").trim(); Docs.keep(it); Store.put(it); closeSheet(); toast("Gespeichert"); if (existing) showTeil(it.id); },
   existing ? () => { (it.docs||[]).concat(existing.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); } : null);
   if (!existing) setTimeout(()=>form.querySelector("input").focus(), 50);
 }
@@ -1869,7 +1922,7 @@ function partRow(t){
   const n = Number(t.stock)||0, low = Haus.lacking(t), num = h("b",{"aria-label":"Vorrat"}, n), inSheet = () => row.closest(".sheet"); let v = n;
   const change = d => { v = Math.max(0, v+d); num.textContent = v; setStock(t, v); if (inSheet()) { const l = Haus.lacking({ ...t, stock:v }); pill.hidden = !l; } };
   const pill = h("span",{class:"pill warn"}, "nachkaufen"); pill.hidden = !low;
-  const row = h("div",{class:"row"}, thumb(t), h("button",{class:"main", type:"button", style:"border:0;background:none;padding:0;text-align:left", onclick:()=>openTeil(Store.items.get(t.id))}, h("span",{class:"t"}, t.name), h("span",{class:"m"}, [itemName(t.item), t.place].filter(Boolean).join(", ") || "ohne Zuordnung"), h("span",null, pill)),
+  const row = h("div",{class:"row"}, thumb(t), h("button",{class:"main", type:"button", style:"border:0;background:none;padding:0;text-align:left", onclick:()=>showTeil(t.id)}, h("span",{class:"t"}, t.name), h("span",{class:"m"}, [itemName(t.item), t.place].filter(Boolean).join(", ") || "ohne Zuordnung"), h("span",null, pill)),
     h("div",{class:"step"}, h("button",{type:"button", "aria-label":"Eins entnommen: "+t.name, onclick:()=>change(-1)}, "−"), num, h("button",{type:"button", "aria-label":"Eins dazu: "+t.name, onclick:()=>change(1)}, "+")));
   return row;
 }
@@ -1891,7 +1944,7 @@ function openHausNew(){
 }
 function buyRow(t){
   const url = /^https:\/\//.test(t.url||"") ? t.url : null;
-  return h("div",{class:"row"}, thumb(t), h("button",{class:"main", type:"button", style:"border:0;background:none;padding:0;text-align:left", onclick:()=>openTeil(t)}, h("span",{class:"t"}, Haus.lacking(t)+" × "+t.name), h("span",{class:"m"}, [itemName(t.item), t.number ? "Nr. "+t.number : "", t.shop].filter(Boolean).join(", "))),
+  return h("div",{class:"row"}, thumb(t), h("button",{class:"main", type:"button", style:"border:0;background:none;padding:0;text-align:left", onclick:()=>showTeil(t.id)}, h("span",{class:"t"}, Haus.lacking(t)+" × "+t.name), h("span",{class:"m"}, [itemName(t.item), t.number ? "Nr. "+t.number : "", t.shop].filter(Boolean).join(", "))),
     url ? h("a",{class:"btn ghost sm", href:url, target:"_blank", rel:"noopener"}, "Shop") : null, h("button",{class:"btn sm", type:"button", onclick:()=>openGekauft(t)}, "Gekauft"));
 }
 function exportInventar(){
@@ -1917,7 +1970,7 @@ function vHausBereich(){
     const lead = h("div",null, h("div",{class:"big"}, String(parts.length)), h("div",{class:"under"}, (parts.length===1 ? "Ersatzteil" : "Ersatzteile")+(low.length ? ", "+low.length+" zum Nachkaufen" : "")), chips);
     if (!parts.length) return { lead, body:[h("div",{class:"empty"}, h("b",null,"Noch keine Ersatzteile."), "Erfasse Filter, Lampen oder Dichtungen mit Vorrat und Lagerort. Wird etwas knapp, steht es auf der Einkaufsliste.")] };
     if (low.length) out.push(h("section",null, h("h2",null,"Einkaufsliste"), h("div",{class:"list"}, low.map(buyRow))));
-    out.push(...search("partSearch", "Ersatzteile durchsuchen", q => { const l = parts.filter(t=>hit(t,q)); return [l.length ? h("section",null, h("h2",null,"Vorrat"), h("div",{class:"list"}, l.map(partRow))) : none()]; }));
+    out.push(...search("partSearch", "Ersatzteile durchsuchen", q => { const l = parts.filter(t=>hit(t,q)); if (!l.length) return [none()]; const g = Haus.groupBy(l, "category", "Ohne Kategorie"); return g.map(r => h("section",null, h("h2",null, g.length===1 && r.name==="Ohne Kategorie" ? "Vorrat" : r.name), h("div",{class:"list"}, r.list.map(partRow)))); }));
     return { lead, body:out };
   }
   const y = new Date().getFullYear(), pay = housePayments(new Date(y,0,1), today()), year = sum(pay.map(p=>p.amount)), soon = items.map(g=>[g, Haus.warranty(g, iso(today()))]).filter(([,n])=>n!==null && n>=0 && n<=90).sort((a,b)=>a[1]-b[1]);
@@ -1955,6 +2008,8 @@ function render(){
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 // „Jetzt“ in der Zeitleiste und der Tageswechsel bleiben aktuell, solange „Heute“ offen ist
 setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySelector(".scrim")) render(); }, 60000);
+// Erst den Stand des anderen Geräts holen, dann den Kalender: sonst gälten dort geänderte Termine hier noch als alt
+async function refresh(){ await Promise.race([Sync.sync(), new Promise(ok => setTimeout(ok, 8000))]); Cal.sync(); }
 (async () => {
   await Store.load(); await Sync.load(); await Cal.load();
   render();
@@ -1966,7 +2021,7 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
       else if (tab !== "heute") go("heute");
       else app.exitApp();
     });
-    app.addListener("resume", () => { render(); Cal.soon(); Sync.soon(300); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
+    app.addListener("resume", () => { render(); refresh(); const last = Number(lsGet("lebensordner.updateChecked")||0); if (Date.now()-last > 12*3600000) Update.check(false); });
   }
   const ln = P("LocalNotifications");
   if (ln) {
@@ -1975,12 +2030,13 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
     Notify.schedule();
   }
   const dc = Cal.bridge();
-  if (dc) { dc.addListener("calendarChanged", () => Cal.soon()); Cal.sync(); }
-  Sync.sync();
+  if (dc && dc.addListener) dc.addListener("calendarChanged", () => Cal.soon());
+  refresh();
+  if (WebCalendar) setInterval(() => { if (!document.hidden) Cal.soon(); }, 120000);
   setInterval(() => { if (!document.hidden) Sync.soon(0); }, 60000);
   window.addEventListener("online", () => Sync.soon(0));
   document.addEventListener("visibilitychange", () => { if (document.hidden && Sync._t && !Sync.busy) Sync.sync(); });
-  if (Laptop) Laptop.Update.onProgress(pct => Update.progress(pct));
+  if (Laptop && Laptop.Update) Laptop.Update.onProgress(pct => Update.progress(pct));
   Update.check(false);
 })();
 })();
