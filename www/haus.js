@@ -37,6 +37,13 @@ function recurring(costs){
   }).filter(g=>g.items.length);
   return { groups, month:perMonth, quarter:perMonth*3, year:perMonth*12 };
 }
-const Haus = { TYPES, MODES, range, title, summary, recurring };
+const ROOMS = ["Küche","Wohnzimmer","Schlafzimmer","Bad","Keller","Heizraum","Dachboden","Garage","Garten","Büro"];
+const KINDS = ["Haustechnik","Haushaltsgerät","Elektronik","Möbel","Werkzeug","Gartengerät","Sport & Freizeit","Sonstiges"];
+// Ersatzteil gehört auf die Einkaufsliste, wenn weniger da ist, als immer da sein soll
+const lacking = t => Math.max(0, (Number(t.min)||0) - (Number(t.stock)||0));
+// Tage bis Garantieende (iso-Datum), null ohne Angabe, negativ wenn abgelaufen
+function warranty(item, todayIso){ if (!item.warranty) return null; const u = s => { const [y,m,d] = s.split("-").map(Number); return Date.UTC(y,m-1,d); }; return Math.round((u(item.warranty)-u(todayIso))/86400000); }
+function groupBy(items, key){ const m = new Map(); items.forEach(i => { const k = (i[key]||"").trim() || "Ohne Raum"; if (!m.has(k)) m.set(k, []); m.get(k).push(i); }); return [...m].sort((a,b) => (a[0]==="Ohne Raum")-(b[0]==="Ohne Raum") || a[0].localeCompare(b[0],"de")).map(([name,list]) => ({ name, list:list.sort((a,b)=>(a.name||"").localeCompare(b.name||"","de")), value:sum(list.map(i=>Number(i.price)||0)) })); }
+const Haus = { ROOMS, KINDS, lacking, warranty, groupBy, TYPES, MODES, range, title, summary, recurring };
 if (typeof module !== "undefined" && module.exports) module.exports = Haus; else root.Haus = Haus;
 })(typeof window !== "undefined" ? window : globalThis);

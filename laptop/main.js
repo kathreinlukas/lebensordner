@@ -38,7 +38,7 @@ const HANDLERS = {
   "fs.read": async ({ path:p }) => ({ data:(await fs.readFile(inside(p))).toString("base64") }),
   "fs.stat": async ({ path:p }) => ({ size:(await fs.stat(inside(p))).size }),
   "fs.delete": async ({ path:p }) => { await fs.unlink(inside(p)); },
-  "file.open": async ({ path:p }) => { const f = inside(p); if (path.extname(f)!==".pdf") throw new Error("Nur PDFs lassen sich öffnen"); const m = await shell.openPath(f); if (m) throw new Error(m); },
+  "file.open": async ({ path:p }) => { const f = inside(p); if (![".pdf",".jpg"].includes(path.extname(f))) throw new Error("Nur PDFs und Fotos lassen sich öffnen"); const m = await shell.openPath(f); if (m) throw new Error(m); },
   "app.info": async () => ({ version:app.getVersion() }),
   "url.open": async ({ url }) => { openWeb(url); },
   "drive.status": async () => ({ ready:zugang.ready() }),

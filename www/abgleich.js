@@ -105,7 +105,7 @@ async function run({ drive, st, items, docs, hold, persist, name, now = Date.now
     const local = await docs.exists(d), f = there.get(id);
     if (local === !!f) { if (!local) open++; continue; }
     try {
-      if (local) await drive.create({ name:id+"_"+d.name, mimeType:"application/pdf", parents:[folder.id] }, await docs.read(d));
+      if (local) await drive.create({ name:id+"_"+d.name, mimeType:d.type||"application/pdf", parents:[folder.id] }, await docs.read(d));
       else await docs.write(d, await drive.read(f.id, "bytes"));
       files++;
     } catch(e){ if (e && (e.code==="AUTH" || e.code==="OFFLINE" || e.code==="FULL")) throw e; open++; console.error(e); }

@@ -24,3 +24,10 @@ test("Regelmäßige Kosten nach Zahlweise, umgerechnet auf Monat, Quartal und Ja
   assert.deepEqual(r.groups.map(g=>[g.label,g.total]), [["Monatlich",900],["Vierteljährlich",150],["Halbjährlich",60],["Jährlich",600]]);
   assert.deepEqual([r.month,r.quarter,r.year], [1010,3030,12120]);
 });
+
+test("Ersatzteile unter Mindestbestand, Garantie und Räume", () => {
+  assert.equal(H.lacking({ stock:1, min:2 }), 1); assert.equal(H.lacking({ stock:3, min:2 }), 0); assert.equal(H.lacking({ stock:0 }), 0);
+  assert.equal(H.warranty({ warranty:"2027-04-01" }, "2027-03-20"), 12); assert.equal(H.warranty({}, "2027-03-20"), null);
+  const g = H.groupBy([{ name:"b" }, { name:"Pumpe", room:"Keller", price:100 }, { name:"Boiler", room:"Keller", price:"50" }], "room");
+  assert.deepEqual(g.map(x=>[x.name,x.value,x.list.map(i=>i.name).join()]), [["Keller",150,"Boiler,Pumpe"],["Ohne Raum",0,"b"]]);
+});
