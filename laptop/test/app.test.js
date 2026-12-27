@@ -5,8 +5,8 @@ const ROOT = path.join(__dirname, ".."), WWW = path.join(ROOT, "..", "www"), SHO
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "lebensordner-"));
 const env = { ...process.env }; delete env.NODE_OPTIONS;
 
-async function laptop(g, dir, key){
-  const app = await _electron.launch({ cwd:ROOT, args:process.platform==="linux" ? [".","--no-sandbox"] : ["."], env:{ ...env, LEBENSORDNER_TEST:JSON.stringify({ dir, key, ends:g.ends }) } });
+async function laptop(g, dir, key, more){
+  const app = await _electron.launch({ cwd:ROOT, args:process.platform==="linux" ? [".","--no-sandbox"] : ["."], env:{ ...env, LEBENSORDNER_TEST:JSON.stringify({ dir, key, ends:g.ends, ...more }) } });
   const page = await app.firstWindow(); page.errors = []; page.on("pageerror", e => page.errors.push(String(e)));
   await page.waitForSelector("#gearBtn"); return { app, page };
 }
@@ -85,4 +85,21 @@ test("Laptop und Handy gleichen sich ab", async t => {
 
   // Neustart: alles noch da
   const again = await laptop(g, dir, key); try { assert.equal(await seen(again.page, "Reifen wechseln"), 1); await synced(again.page); assert.match(await again.page.locator("#syncStatus").textContent(), /Zuletzt/); } finally { await again.app.close(); }
+});
+
+test("Update direkt in der App", async t => {
+  const data = Buffer.alloc(200000, 7); let digest = "sha256:"+"0".repeat(64);
+  const s = http.createServer((q, a) => { if (q.url.startsWith("/datei")) return a.end(data); a.end(JSON.stringify({ tag_name:"v99.0.0", assets:[{ name:"Lebensordner-99.0.0-Setup.exe", size:data.length, digest, browser_download_url:base+"/datei?Setup.exe" }] })); });
+  await new Promise(ok => s.listen(0, "127.0.0.1", ok)); const base = "http://127.0.0.1:"+s.address().port, dir = tmp();
+  const www = path.join(tmp(), "www"), html = path.join(www, "index.html"); fs.cpSync(WWW, www, { recursive:true });
+  fs.writeFileSync(html, fs.readFileSync(html, "utf8").replace("__UPDATE_REPO__", "x/y")); // die Quelle trägt sonst der Release-Build ein
+  const { app, page } = await laptop({}, dir, "", { update:base+"/neueste", www }); t.after(async () => { await app.close().catch(()=>{}); s.closeAllConnections(); s.close(); });
+  await page.route("https://api.github.com/**", async r => r.fulfill({ headers:{ "Access-Control-Allow-Origin":"*" }, json:await (await fetch(base+"/neueste")).json() }));
+  await page.reload();
+  await page.getByRole("button", { name:"Jetzt installieren" }).first().click(); await page.getByText("Das hat nicht geklappt").first().waitFor();
+  assert.equal(await page.getByRole("button", { name:"Im Browser laden" }).count(), 1);
+  digest = "sha256:"+require("node:crypto").createHash("sha256").update(data).digest("hex");
+  await page.getByRole("button", { name:"Jetzt installieren" }).first().click(); await page.getByText("Installation startet").first().waitFor();
+  if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-update.png" });
+  assert.ok(fs.readFileSync(path.join(dir, "update", "Lebensordner-99.0.0-Setup.exe")).equals(data)); assert.deepEqual(page.errors, []);
 });

@@ -510,7 +510,16 @@ const Update = {
   },
   available(){ return !!(this.latest && this.current && this.current !== "web" && this.newer(this.latest, this.current)); },
   async install(){
-    if (!this.url) return;
+    if (!this.url || this.busy) return;
+    if (Laptop && /\.exe$/i.test(this.url)) {
+      this.busy = "Update wird geladen …"; render();
+      try { await Laptop.Update.install(); this.busy = "Installation startet. Die App schließt sich und öffnet sich danach wieder."; render(); return; }
+      catch(e){ this.busy = null; this.failed = e.message; render(); return; }
+    }
+    this.browse();
+  },
+  progress(pct){ if (!this.busy) return; this.busy = "Update wird geladen: "+pct+" %"; const el = document.getElementById("updState"); if (el) el.textContent = this.busy; },
+  async browse(){
     const br = P("Browser");
     try { if (br) await br.open({ url: this.url }); else window.open(this.url, "_blank"); } catch(e){ window.open(this.url, "_blank"); }
     toast(Laptop ? "Download startet im Browser. Schließe danach die App und öffne die Datei. Deine Daten bleiben erhalten." : "Download startet. Danach die Datei antippen und „Installieren“ wählen. Deine Daten bleiben erhalten.");
@@ -519,7 +528,9 @@ const Update = {
     if (!this.available()) return null;
     return h("div",{class:"card upd"}, h("p",null, h("b",null,"Neue Version "+this.latest.replace(/^v/,"")+" verfügbar"), h("span",{class:"sub"}," (installiert: "+this.current+")")),
       this.notes ? h("p",{class:"sub note-body"}, this.notes.slice(0,400)) : null,
-      h("div",{class:"btns"}, h("button",{class:"btn pri sm", onclick:()=>this.install()}, "Update herunterladen")));
+      h("div",{class:"btns"}, this.busy ? h("p",{class:"sub", id:"updState", role:"status"}, this.busy) : h("button",{class:"btn pri sm", onclick:()=>this.install()}, Laptop ? "Jetzt installieren" : "Update herunterladen"),
+        this.failed && !this.busy ? h("button",{class:"btn ghost sm", onclick:()=>this.browse()}, "Im Browser laden") : null),
+      this.failed && !this.busy ? h("p",{class:"sub"}, "Das hat nicht geklappt: "+this.failed+".") : null);
   }
 };
 
@@ -1969,6 +1980,7 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
   setInterval(() => { if (!document.hidden) Sync.soon(0); }, 60000);
   window.addEventListener("online", () => Sync.soon(0));
   document.addEventListener("visibilitychange", () => { if (document.hidden && Sync._t && !Sync.busy) Sync.sync(); });
+  if (Laptop) Laptop.Update.onProgress(pct => Update.progress(pct));
   Update.check(false);
 })();
 })();

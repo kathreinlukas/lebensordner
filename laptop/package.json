@@ -10,7 +10,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit --test-timeout=60000 test/app.test.js",
+    "test": "node --test --test-force-exit --test-timeout=60000 test/*.test.js",
     "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
@@ -28,6 +28,7 @@
       "main.js",
       "preload.js",
       "drive-zugang.js",
+      "aktualisieren.js",
       {
         "from": "../www",
         "to": "www"

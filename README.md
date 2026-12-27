@@ -7,7 +7,7 @@ Persönliche App für Android und Windows für Termine, Verträge mit Kündigung
 - **Erinnerungen:** lokale Benachrichtigungen (Termine mit Vorlauf, fällige Aufgaben, 14 und 3 Tage vor Kündigungsfristen).
 - **Google Kalender:** Abgleich in beide Richtungen über den Kalenderspeicher von Android (`CalendarContract`), den das Google-Konto auf dem Handy abgleicht. Kein eigener Zugang zur Google-Schnittstelle nötig. Läuft beim Öffnen, bei Änderungen und solange die App offen ist, nicht im Hintergrund.
 - **Abgleich Handy und Laptop:** Jedes Gerät schreibt eine eigene Datei in den Ordner „Lebensordner“ in Google Drive und führt die der anderen Geräte Eintrag für Eintrag zusammen (Regeln am Anfang von `www/abgleich.js`). Zugriff nur auf eigene Dateien (`drive.file`), Google-Projekt im Modus „Personal“. Läuft, solange die App offen ist.
-- **Updates:** Die App fragt `api.github.com/repos/<repo>/releases/latest` ab und bietet die neue APK zum Download an. Dafür muss das Repository öffentlich sein (es enthält keine persönlichen Daten).
+- **Updates:** Die App fragt `api.github.com/repos/<repo>/releases/latest` ab und bietet die neue APK zum Download an. Die Laptop-App lädt die Installationsdatei selbst, prüft sie gegen die SHA-256-Summe von GitHub und startet sie (`laptop/aktualisieren.js`). Dafür muss das Repository öffentlich sein (es enthält keine persönlichen Daten).
 
 ## Aufbau
 

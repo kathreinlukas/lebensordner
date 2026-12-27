@@ -1,11 +1,11 @@
 /* Lebensordner für den Laptop: zeigt dieselbe Oberfläche wie das Handy (www/) und stellt ihr Speicher, Dateien und Google Drive bereit. */
 const { app, BrowserWindow, dialog, ipcMain, net, protocol, safeStorage, session, shell, Menu } = require("electron");
 const fs = require("node:fs/promises"), fsSync = require("node:fs"), path = require("node:path");
-const Zugang = require("./drive-zugang.js");
+const Zugang = require("./drive-zugang.js"), Aktualisieren = require("./aktualisieren.js");
 
 const test = !app.isPackaged && process.env.LEBENSORDNER_TEST ? JSON.parse(process.env.LEBENSORDNER_TEST) : null; // nur in Tests: Ordner und nachgebildetes Google
 if (test) app.setPath("userData", test.dir);
-const WWW = app.isPackaged ? path.join(__dirname, "www") : path.join(__dirname, "..", "www");
+const WWW = test && test.www ? test.www : app.isPackaged ? path.join(__dirname, "www") : path.join(__dirname, "..", "www");
 const ORIGIN = "app://lebensordner";
 const TYPES = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8", ".woff2":"font/woff2" };
 protocol.registerSchemesAsPrivileged([{ scheme:"app", privileges:{ standard:true, secure:true, supportFetchAPI:true } }]);
@@ -30,7 +30,7 @@ const secrets = {
   get(){ if (!secret) { secret = {}; try { secret = JSON.parse(safeStorage.decryptString(fsSync.readFileSync(dir("google.bin")))); } catch(e){ /* noch keine oder nicht lesbar: neu anmelden */ } } return secret; },
   set(v){ secret = v; if (!safeStorage.isEncryptionAvailable()) return; fsSync.writeFileSync(dir("google.bin"), safeStorage.encryptString(JSON.stringify(v))); }
 };
-let win, zugang;
+let win, zugang, updating;
 const HANDLERS = {
   "pref.get": async ({ key }) => ({ value: await fs.readFile(prefFile(key), "utf8").catch(missing) }),
   "pref.set": ({ key, value }) => inOrder(key, () => atomic(prefFile(key), String(value))),
@@ -40,6 +40,12 @@ const HANDLERS = {
   "fs.delete": async ({ path:p }) => { await fs.unlink(inside(p)); },
   "file.open": async ({ path:p }) => { const f = inside(p); if (![".pdf",".jpg"].includes(path.extname(f))) throw new Error("Nur PDFs und Fotos lassen sich öffnen"); const m = await shell.openPath(f); if (m) throw new Error(m); },
   "app.info": async () => ({ version:app.getVersion() }),
+  "update.install": () => updating = updating || (async () => {
+    const file = await Aktualisieren.download({ current:app.getVersion(), dir:dir("update"), fetch: test ? fetch : (url, o) => net.fetch(url, o), source: test ? test.update : undefined, progress: pct => { if (win) win.webContents.send("update", pct); } });
+    await Promise.allSettled(Object.values(queue)); // laufendes Speichern abwarten
+    if (test) return; // im Test nichts installieren
+    await Aktualisieren.start(file); app.quit();
+  })().finally(() => { updating = null; }),
   "url.open": async ({ url }) => { openWeb(url); },
   "drive.status": async () => ({ ready:zugang.ready() }),
   "drive.signIn": async () => { await zugang.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } },

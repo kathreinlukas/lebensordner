@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("Laptop", {
   FileOpener: { open: o => call("file.open", { path:o.filePath }) },
   Browser: { open: o => call("url.open", o) },
   App: { getInfo: () => call("app.info"), exitApp: () => {}, addListener: (name, cb) => { if (name==="resume") ipcRenderer.on("resume", () => cb()); } },
+  Update: { install: () => call("update.install"), onProgress: cb => { ipcRenderer.on("update", (e, pct) => cb(pct)); } },
   DriveAuth: {
     status: () => call("drive.status"), chooseKey: () => call("drive.chooseKey"), signOut: () => call("drive.signOut"),
     // Fehler mit Code: als Wert, weil contextBridge bei Fehlern nur den Text durchlässt
