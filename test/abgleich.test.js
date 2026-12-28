@@ -89,7 +89,13 @@ test("Unterlagen werden übertragen und nach dem Löschen aufgeräumt", async ()
   const { w, h, l } = await pair(), d = { id:"dok1234567", name:"Vertrag.pdf", path:"vertraege/v/dok1234567.pdf" };
   h.docs.set(d.path, Buffer.from("%PDF")); h.put({ id:"v", kind:"vertrag", title:"Strom", docs:[d] }); await w.settle(h, l);
   assert.equal(String(l.docs.get(d.path)), "%PDF"); assert.ok(w.names().includes("dok1234567_Vertrag.pdf"));
-  l.put({ id:"v", docs:[] }); w.t += 25*HOUR; await w.settle(l, h); assert.equal(h.docs.size, 0); assert.ok(!w.names().includes("dok1234567_Vertrag.pdf"));
+  l.put({ id:"v", docs:[] }); l.docs.clear(); w.t += 25*HOUR; await w.settle(l, h); assert.equal(h.docs.size, 0);
+  // solange Sicherungskopien darauf verweisen, lässt sich der frühere Stand samt Datei zurückholen
+  const there = () => w.names().includes("dok1234567_Vertrag.pdf"), days = async n => { for (let i=0;i<n;i++) { w.t += 24*HOUR; await l.sync(); await h.sync(); } };
+  await days(20); assert.ok(there()); h.put({ id:"v", docs:[d] }); await w.settle(h, l); assert.equal(String(l.docs.get(d.path)), "%PDF");
+  await days(40); assert.ok(there()); l.put({ id:"v", docs:[] }); await days(28); assert.ok(there());
+  const needed = [...w.files.values()].filter(f => f.name.startsWith("sicherung-") && f.body.includes("dok1234567")); assert.ok(needed.length);
+  await days(5); assert.ok(!there()); assert.ok(![...w.files.values()].some(f => f.name.startsWith("sicherung-") && f.body.includes("dok1234567")));
 });
 test("Sicherungskopien: eine am Tag, 30 bleiben", async () => {
   const { w, h } = await pair(); for (let i=0;i<40;i++) { w.t += 24*HOUR; await h.sync(); }

@@ -5,7 +5,7 @@
 (function(root){
 "use strict";
 const DATA = /^lebensordner-daten-(.+)\.json$/, SNAP = /^sicherung-(\d{4}-\d\d-\d\d)\.json$/, DOC = /^([a-z0-9]{10,})_/;
-const FOLDER = "Lebensordner", FOLDER_MIME = "application/vnd.google-apps.folder", KEEP = 30, DAY = 86400000;
+const FOLDER = "Lebensordner", FOLDER_MIME = "application/vnd.google-apps.folder", KEEP = 30;
 
 const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v==="object" ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k]!==undefined).map(k => [k, sorted(v[k])])) : v;
 const canon = v => JSON.stringify(sorted(v));
@@ -19,7 +19,8 @@ function hash(s){ // cyrb53
 
 /* st: Zustand dieses Geräts
    me = Kennung, rev = Nummer der zuletzt geschriebenen Fassung, gone = {id: Zeitpunkt}, dirty = {id: erste Fassung mit der hiesigen Änderung},
-   heads = {Datei: gelesener Stand}, base = {Datei: {id: updated}}, sent = Prüfsumme der eigenen Datei, hash = deren Inhalt */
+   heads = {Datei: gelesener Stand}, base = {Datei: {id: updated}}, sent = Prüfsumme der eigenen Datei, hash = deren Inhalt,
+   loose = {Unterlage in Drive: seit wann kein Eintrag mehr auf sie verweist} */
 const fresh = me => ({ me, on:false, rev:0, gone:{}, dirty:{}, heads:{}, base:{}, seen:{}, sent:null, hash:null, last:0 });
 // Zeitstempel für eine Änderung: immer neuer als der bisherige Stand, auch wenn die Uhren der Geräte abweichen
 function stamp(st, id, prev, now){
@@ -111,12 +112,15 @@ async function run({ drive, st, items, docs, hold, persist, name, now = Date.now
     } catch(e){ if (e && (e.code==="AUTH" || e.code==="OFFLINE" || e.code==="FULL")) throw e; open++; console.error(e); }
   }
   for (const [id, d] of before) if (!docsOf(items()).has(id)) await docs.remove(d);
-  for (const [id, f] of there) if (!docsOf(items()).has(id) && now()-Date.parse(f.createdTime) > DAY) await drive.trash(f.id);
 
   // eine Sicherungskopie am Tag, die letzten 30 bleiben
   const snaps = list.filter(f => SNAP.test(f.name)).sort((a,b) => b.name.localeCompare(a.name)), snap = "sicherung-"+today+".json";
   if (items().size && !snaps.some(f => f.name===snap)) await drive.create({ name:snap, mimeType:"application/json", parents:[folder.id] }, JSON.stringify({ app:"Lebensordner", version:3, exportedAt:new Date(now()).toISOString(), items:content(items(), {}).items }));
   for (const f of snaps.slice(KEEP)) await drive.trash(f.id);
+  // Dateien ohne Eintrag bleiben, solange eine der Sicherungskopien sie noch brauchen könnte
+  const used = docsOf(items()), loose = {}, oldest = snaps.length >= KEEP ? Date.parse(SNAP.exec(snaps[KEEP-1].name)[1]) : 0;
+  for (const [id, f] of there) if (!used.has(id)) { const since = (st.loose||{})[id] || now(); if (since < oldest) await drive.trash(f.id); else loose[id] = since; }
+  st.loose = loose;
 
   st.last = now(); await persist(false);
   return { changed, files, open, devices: data.length + (own ? 0 : 1) };
@@ -156,6 +160,6 @@ function client(request){
     async trash(id){ await call({ method:"PATCH", path:"/drive/v3/files/"+id+"?fields=id", headers:J, body:'{"trashed":true}', as:"text" }); }
   };
 }
-const Abgleich = { fresh, stamp, touch, drop, merge, run, client, canon, hash };
+const Abgleich = { fresh, stamp, touch, drop, merge, run, client, canon, same, hash };
 if (typeof module !== "undefined" && module.exports) module.exports = Abgleich; else root.Abgleich = Abgleich;
 })(typeof window !== "undefined" ? window : globalThis);

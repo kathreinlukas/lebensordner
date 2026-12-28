@@ -2,7 +2,7 @@
 
 Persönliche App für Android und Windows für Termine, Verträge mit Kündigungsfristen, Ideen, Gedanken, Aufgaben und Erinnerungen. Alles bleibt lokal auf dem Gerät, außer man verbindet den Google Kalender oder den Abgleich über Google Drive.
 
-- **Speicher:** Android SharedPreferences (über Capacitor Preferences). Wird von der automatischen Android-Sicherung in Google Drive mitgesichert.
+- **Speicher:** Android SharedPreferences (über Capacitor Preferences). Wird von der automatischen Android-Sicherung in Google Drive mitgesichert, PDFs und Fotos nicht (Grenze 25 MB, `res/xml/data_extraction_rules.xml`).
 - **Sicherungsdatei:** JSON-Export über das Teilen-Menü (z. B. nach Drive), Import per Dateiauswahl.
 - **Erinnerungen:** lokale Benachrichtigungen (Termine mit Vorlauf, fällige Aufgaben, 14 und 3 Tage vor Kündigungsfristen).
 - **Google Kalender:** Abgleich in beide Richtungen über den Kalenderspeicher von Android (`CalendarContract`), den das Google-Konto auf dem Handy abgleicht. Kein eigener Zugang zur Google-Schnittstelle nötig. Läuft beim Öffnen, bei Änderungen und solange die App offen ist, nicht im Hintergrund.
@@ -15,6 +15,7 @@ Persönliche App für Android und Windows für Termine, Verträge mit Kündigung
 - `www/index.html` – Oberfläche und App-Logik (HTML/CSS/JS, ohne Build-Schritt)
   - Zwei Designs („Ruhig“, „Farbig“) über `data-design` am `<html>`-Element, gespeichert unter `lebensordner.design`. Farben je Bereich stehen als `--t-*`, `--v-*`, `--n-*`, `--f-*` am Anfang des Stylesheets.
 - `www/mieweg.js` – Rechenlogik des Mietzins-Rechners nach dem MieWeG samt VPI-Jahreswerten (Tests: `npm test`). Jeden Jänner den neuen VPI-2020-Jahresdurchschnitt in `VPI` ergänzen.
+- `www/geld.js` – Beträge lesen und Preisänderungen bei Verträgen (`prices` = frühere Preise mit Enddatum, `cost` = neuester). Umbuchungen sind Buchungen mit `type: "umbuchung"`, von `account` an `to`.
 - `www/kalender.js` – Logik des Kalenderabgleichs ohne Oberfläche (Tests: `npm test`). Verknüpfungen und Einstellungen liegen unter `lebensordner.gcal.v1`, getrennt von den Einträgen.
 - `www/abgleich.js` – Logik des Abgleichs und Zugriff auf Drive ohne Oberfläche (Tests: `npm test`). Zustand unter `lebensordner.sync.v1`. Einträge nur über `Store.put` und `Store.remove` ändern, sonst fehlen Zeitstempel und Löschvermerk.
 - `laptop/` – Windows-App (Electron) um dieselbe Oberfläche. `preload.js` stellt die Schnittstellen bereit, die auf dem Handy von Capacitor kommen, `drive-zugang.js` meldet bei Google an. Start: `cd laptop && npm install && npm start`, Tests: `npm test`. Die Zugangsdatei von Google (`client_secret….json`) gehört nie ins Repository, man wählt sie in der App aus.

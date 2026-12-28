@@ -338,6 +338,7 @@ details.more > div{display:flex;flex-direction:column;gap:14px;padding-bottom:4p
 <script src="kalender.js"></script>
 <script src="google-kalender.js"></script>
 <script src="haus.js"></script>
+<script src="geld.js"></script>
 <script src="abgleich.js"></script>
 <script>
 (function(){
@@ -594,11 +595,17 @@ const Docs = {
   async exists(doc){ const fs = P("Filesystem"); if (!fs) return false; try { await fs.stat({ path: doc.path, directory: "DATA" }); return true; } catch(e){ return false; } },
   async write(doc, b64){ const fs = P("Filesystem"); if (!fs) return false; try { await fs.writeFile({ path: doc.path, data: b64, directory: "DATA", recursive: true }); return true; } catch(e){ return false; } }
 };
+// Unterschiede zwischen zwei Ständen eines Eintrags
+const DIFF_LABEL = { title:"Titel", name:"Name", date:"Datum", time:"Beginn", endTime:"Ende", location:"Ort", note:"Notiz", body:"Text", due:"Fällig", dueTime:"Uhrzeit", done:"Erledigt", cost:"Kosten", amount:"Betrag", category:"Kategorie", provider:"Anbieter", start:"Beginn", cancelled:"Gekündigt", cancelledTo:"Gekündigt zum", color:"Farbe", repeat:"Wiederholung", account:"Konto", to:"Auf Konto", prices:"Frühere Preise", type:"Art", haus:"Kostenart Haus", docs:"Unterlagen", room:"Raum", brand:"Marke", model:"Modell", serial:"Seriennummer", bought:"Gekauft am", price:"Preis", shop:"Händler", warranty:"Garantie bis", number:"Artikelnummer", stock:"Vorrat", min:"Mindestvorrat", place:"Lagerort" };
+const diffShow = (k, v) => v===undefined || v===null || v==="" ? "leer" : v===true ? "ja" : v===false ? "nein" : k==="prices" ? v.map(p=>eur(Number(p.cost))+" bis "+fmt(addDays(parse(p.to),-1))).join(", ") || "leer" : k==="account" || k==="to" ? accName(v) : k==="docs" ? v.length+(v.length===1 ? " Datei" : " Dateien") : /^\d{4}-\d\d-\d\d$/.test(v) ? fmt(parse(v)) : k==="cost" || k==="amount" || k==="price" ? eur(Number(v)) : String(v).slice(0,120);
+const nameOf = x => x.title || x.name || x.note || x.category || "Eintrag";
+const diffKeys = (a, b) => Object.keys(DIFF_LABEL).filter(f => Abgleich.canon(a[f]??"") !== Abgleich.canon(b[f]??""));
 const kb = n => n >= 1048576 ? (n/1048576).toLocaleString("de-DE",{maximumFractionDigits:1})+" MB" : Math.max(1, Math.round(n/1024))+" KB";
 
 /* ---------- domain logic ---------- */
 const INTERVAL = { monatlich:{l:"monatlich",div:1,short:"/Monat"}, quartal:{l:"vierteljährlich",div:3,short:"/Quartal"}, halbjahr:{l:"halbjährlich",div:6,short:"/Halbjahr"}, jaehrlich:{l:"jährlich",div:12,short:"/Jahr"}, einmalig:{l:"einmalig",div:0,short:" einmalig"} };
-const monthly = c => { const iv = INTERVAL[c.interval]||INTERVAL.monatlich; return iv.div ? (Number(c.cost)||0)/iv.div : 0; };
+const priceNow = c => Geld.priceAt(c, iso(today()));
+const monthly = c => { const p = priceNow(c), iv = INTERVAL[p.interval]||INTERVAL.monatlich; return iv.div ? p.cost/iv.div : 0; };
 function minusNotice(d, c){ const n = Number(c.notice)||0; return c.noticeUnit === "wochen" ? addDays(d, -7*n) : c.noticeUnit === "tage" ? addDays(d,-n) : addMonths(d, -n); }
 function plusNotice(d, c){ const n = Number(c.notice)||0; return c.noticeUnit === "wochen" ? addDays(d, 7*n) : c.noticeUnit === "tage" ? addDays(d,n) : addMonths(d, n); }
 function contractInfo(c){
@@ -861,15 +868,12 @@ const Sync = {
   review(){
     closeSheet();
     const list = this.clashes(); if (!list.length) return;
-    const LABEL = { title:"Titel", name:"Name", date:"Datum", time:"Beginn", endTime:"Ende", location:"Ort", note:"Notiz", body:"Text", due:"Fällig", dueTime:"Uhrzeit", done:"Erledigt", cost:"Kosten", amount:"Betrag", category:"Kategorie", provider:"Anbieter", start:"Beginn", cancelled:"Gekündigt", cancelledTo:"Gekündigt zum", color:"Farbe", repeat:"Wiederholung", account:"Konto", type:"Art", haus:"Kostenart Haus", docs:"Unterlagen", room:"Raum", brand:"Marke", model:"Modell", serial:"Seriennummer", bought:"Gekauft am", price:"Preis", shop:"Händler", warranty:"Garantie bis", number:"Artikelnummer", stock:"Vorrat", min:"Mindestvorrat", place:"Lagerort" };
-    const show = (k, v) => v===undefined || v===null || v==="" ? "leer" : v===true ? "ja" : v===false ? "nein" : k==="docs" ? v.length+(v.length===1 ? " Datei" : " Dateien") : /^\d{4}-\d\d-\d\d$/.test(v) ? fmt(parse(v)) : k==="cost" || k==="amount" || k==="price" ? eur(Number(v)) : String(v).slice(0,120);
-    const nameOf = x => x.title || x.name || x.note || x.category || "Eintrag";
     const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Auf beiden Geräten geändert"}, h("div",{class:"grab"}),
       h("div",{class:"sec-h"}, h("h2",null,"Auf beiden Geräten geändert"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
       list.map(k => { const cur = Store.items.get(k.of), old = k.item, done = (msg, undo) => { closeSheet(); toast(msg, undo); if (this.clashes().length) this.review(); };
-        const diff = cur ? Object.keys(LABEL).filter(f => Abgleich.canon(cur[f]??"") !== Abgleich.canon(old[f]??"")) : [];
+        const diff = cur ? diffKeys(cur, old) : [];
         return h("div",{class:"card"}, h("h3",null, nameOf(cur || old)), cur ? null : h("p",{class:"sub"},"Auf dem anderen Gerät gelöscht. Aufgehoben ist die zuletzt geänderte Fassung."),
-          diff.map(f => h("p",{style:"margin:0"}, h("b",null, LABEL[f]+": "), "gilt „"+show(f, cur[f])+"“, aufgehoben „"+show(f, old[f])+"“")),
+          diff.map(f => h("p",{style:"margin:0"}, h("b",null, DIFF_LABEL[f]+": "), "gilt „"+diffShow(f, cur[f])+"“, aufgehoben „"+diffShow(f, old[f])+"“")),
           h("div",{class:"btns"}, h("button",{class:"btn pri sm", type:"button", onclick:()=>{ Store.put(Object.assign({}, old)); Store.remove(k.id); done("Ältere Fassung zurückgeholt", () => { if (cur) Store.put(cur); else Store.remove(old.id); Store.put(k); }); }}, "Ältere zurückholen"),
             h("button",{class:"btn ghost sm", type:"button", onclick:()=>{ Store.remove(k.id); done(cur ? "Neuere Fassung bleibt" : "Eintrag bleibt gelöscht", () => Store.put(k)); }}, cur ? "Neuere behalten" : "Gelöscht lassen"))); })));
     document.body.append(scrim);
@@ -987,7 +991,7 @@ function planEntries(){
     out.push({ area:"vertraege", src:c, d:i.deadline, days:i.days, quiet: isRolling(c, i) || isKept(c, i), time:"", title:c.name||"Vertrag", meta: isKept(c, i) ? "Kündigungsfrist, Vertrag bleibt" : "Letzter Tag zum Kündigen", open:()=>openForm("vertrag", c) });
   } });
   Store.all("gegenstand").forEach(g => { const n = Haus.warranty(g, iso(t)); if (n !== null && n >= 0 && n <= 30) out.push({ area:"haus", src:g, d:parse(g.warranty), time:"", title:g.name, meta:"Garantie endet", open:()=>showGegenstand(g.id) }); });
-  occurrences(t, addDays(t,7), "alle").filter(o=>o.recurring).forEach(o => out.push({ area:"finanzen", src:o.src, d:o.date, time:"", title:o.text||o.category, meta: eur(Math.abs(o.amount))+(o.amount<0 ? " gehen ab" : " kommen an")+", "+accName(o.account), open:()=> o.kind==="vertrag" ? openForm("vertrag", o.src) : openBooking(o.src) }));
+  occurrences(t, addDays(t,7), "alle").filter(o=>o.recurring).forEach(o => out.push({ area:"finanzen", src:o.src, d:o.date, time:"", title:o.text||o.category, meta: o.transfer ? eur(o.moved)+" Umbuchung, "+o.way : eur(Math.abs(o.amount))+(o.amount<0 ? " gehen ab" : " kommen an")+", "+accName(o.account), open:()=> o.kind==="vertrag" ? openForm("vertrag", o.src) : openBooking(o.src) }));
   const rank = e => e.late ? "0" : e.time ? "1"+e.time : "2";
   return out.sort((a,b)=> a.d-b.d || rank(a).localeCompare(rank(b)));
 }
@@ -1089,7 +1093,7 @@ function vVertraege(){
   const lead = h("div",null, h("div",{class:"big"}, eur(fix)), h("div",{class:"under"}, "im Monat für "+(active.length===1 ? "1 Vertrag" : active.length+" Verträge")+", "+eur(fix*12)+" im Jahr"));
   if (!cs.length) out.push(h("div",{class:"empty"}, h("b",null,"Noch keine Verträge."), "Trage Handy, Strom, Versicherungen, Streaming oder Fitnessstudio ein. Aus Beginn, Mindestlaufzeit und Kündigungsfrist rechnet die App aus, bis wann du kündigen musst."));
   cs.forEach(({c,i}) => {
-    const iv = INTERVAL[c.interval]||INTERVAL.monatlich;
+    const price = priceNow(c), iv = INTERVAL[price.interval]||INTERVAL.monatlich;
     let status, cls="";
     if (c.cancelled) { status = i.end ? "Gekündigt zum "+fmt(i.end) : "Gekündigt"; cls="acc"; }
     else if (i.anytime) { status = "Jederzeit kündbar"; cls="ok"; }
@@ -1102,8 +1106,8 @@ function vVertraege(){
     }
     stack.append(h("button",{class:"contract", onclick:()=>openForm("vertrag", c)},
       h("div",{class:"hd"}, h("div",null, h("div",{class:"nm"}, c.name||"Vertrag"), h("div",{class:"sub"}, [c.provider, c.category].filter(Boolean).join(", "))),
-        h("div",{class:"cost"}, eur(Number(c.cost)||0), h("span",{class:"sub"}, iv.short))),
-      h("div",{class:"meta"}, h("span",{class:"pill "+cls}, status), i.days!=null && !c.cancelled && !i.anytime ? h("span",null, rel(i.days)) : null, i.end && !c.cancelled ? h("span",null, (i.anytime?"Ende frühestens ":"Laufzeit bis ")+fmt(i.end)) : null, (c.docs||[]).length ? h("span",{class:"pill"}, (c.docs.length===1?"1 PDF":c.docs.length+" PDFs")) : null, c.example ? h("span",{class:"pill acc"},"Beispiel") : null),
+        h("div",{class:"cost"}, eur(price.cost), h("span",{class:"sub"}, iv.short))),
+      h("div",{class:"meta"}, h("span",{class:"pill "+cls}, status), i.days!=null && !c.cancelled && !i.anytime ? h("span",null, rel(i.days)) : null, i.end && !c.cancelled ? h("span",null, (i.anytime?"Ende frühestens ":"Laufzeit bis ")+fmt(i.end)) : null, (c.docs||[]).length ? h("span",{class:"pill"}, (c.docs.length===1?"1 PDF":c.docs.length+" PDFs")) : null, price.to && !c.cancelled ? h("span",null, "Neuer Preis ab "+fmt(parse(price.to))) : null, c.example ? h("span",{class:"pill acc"},"Beispiel") : null),
       meter));
   });
   if (cs.length) out.push(stack);
@@ -1154,7 +1158,7 @@ function vMehr(){
   const cal = Cal.card(); if (cal) out.push(Cal.banner(), cal);
   if (!Laptop) out.push(h("div",{class:"card"},
     h("h2",null,"Automatische Sicherung"),
-    h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück. Vertrags-PDFs sind dabei, solange alles zusammen unter 25 MB bleibt. Die Sicherungsdatei unten enthält die PDFs immer."),
+    h("p",{class:"sub"},"Android sichert die App-Daten automatisch in deinem Google-Drive-Speicher, etwa einmal am Tag, wenn das Handy lädt und im WLAN ist. Bei einem neuen Handy oder nach einer Neuinstallation kommen die Daten so zurück. PDFs und Fotos sind nicht dabei, weil Android ab 25 MB gar nichts mehr sichern würde. "+(Sync.st.on ? "Sie liegen über den Abgleich in deinem Drive." : "Sie sichert der Abgleich mit dem Laptop oder die Sicherungsdatei unten.")),
     h("p",{class:"sub"},"Einmal prüfen: Einstellungen › Google › Sicherung › „Sicherung durch Google One“ muss eingeschaltet sein.")));
   out.push(h("div",{class:"card"},
     h("h2",null, Laptop ? "Sicherungsdatei speichern" : "Sicherungsdatei in Drive ablegen"),
@@ -1165,7 +1169,7 @@ function vMehr(){
   fi.addEventListener("change", ()=>{ if(fi.files[0]) importData(fi.files[0]); fi.value=""; });
   out.push(h("div",{class:"card"},
     h("h2",null,"Aus Sicherungsdatei wiederherstellen"),
-    h("p",{class:"sub"},"Wähle eine Sicherungsdatei, auch direkt aus Drive. Einträge werden ergänzt, gleiche Einträge durch den neueren Stand ersetzt. Nichts wird gelöscht."),
+    h("p",{class:"sub"},"Wähle eine Sicherungsdatei, auch direkt aus Drive. Fehlende Einträge kommen zurück. Hast du etwas seither geändert, zeigt dir die App beide Stände, und du kannst den früheren zurückholen. Nichts wird gelöscht."+(Sync.st.on ? " Die täglichen Kopien liegen in Drive im Ordner „Lebensordner“ und heißen „sicherung-…“." : "")),
     fi, h("div",{class:"btns"}, h("button",{class:"btn ghost", onclick:()=>fi.click()}, "Datei auswählen"))));
   const nb = h("input",{type:"checkbox", id:"notifyToggle"}); nb.checked = Notify.enabled;
   nb.addEventListener("change", async ()=>{ Notify.enabled = nb.checked; lsSet("lebensordner.notify", nb.checked ? "on" : "off");
@@ -1220,8 +1224,24 @@ function openForm(kind, existing, google, opt={}){
   if (kind==="termin" && !existing) it.date = iso(today());
   const owner = !google && Store.all().some(x=>x.kind==="teil" || x.kind==="gegenstand") ? field("Gehört zu", ownerSelect(it)) : null, front = !!(opt.preset && opt.preset.house);
   const titles = { termin:"Termin", vertrag:"Vertrag", notiz:"Notiz" };
-  const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (key==="time" || key==="endTime") delete it.dur; if (kind==="vertrag") updCalc(); }); return el; };
+  const inp = (key, type, extra) => { const el = h(type==="textarea"?"textarea":"input", Object.assign({ id:"f_"+key, type: type==="textarea"?null:type }, extra||{})); el.value = it[key] ?? ""; el.addEventListener("input", ()=>{ it[key] = type==="number" ? (el.value===""?"":Number(el.value)) : el.value; if (key==="time" || key==="endTime") delete it.dur; if (kind==="vertrag") { updCalc(); drawPrice(); } }); return el; };
   const body = [];
+  // Preis eines bestehenden Vertrags geändert: ab wann er gilt. Ohne diese Angabe würden sich auch vergangene Monate ändern.
+  const priceBox = h("div",{style:"display:contents"}), priceFrom = { mode:"ab", day:iso(today()) };
+  const priceChanged = () => kind==="vertrag" && existing && Number(existing.cost) > 0 && ((Number(it.cost)||0)!==Number(existing.cost) || (it.interval||"monatlich")!==(existing.interval||"monatlich"));
+  function drawPrice(){
+    if (kind!=="vertrag" || !existing) return;
+    const on = priceChanged(); if (priceBox.dataset.on===String(on)) return;
+    priceBox.dataset.on = String(on); priceBox.textContent = "";
+    if (on) {
+      const day = h("input",{type:"date", id:"f_priceFrom"}); day.value = priceFrom.day; day.addEventListener("input", ()=>{ priceFrom.day = day.value; });
+      const dayBox = field("Neuer Preis gilt ab", day, "Zahlungen davor behalten den alten Preis."); dayBox.hidden = priceFrom.mode!=="ab";
+      priceBox.append(seg("Preis geändert", [["ab","Neuer Preis"],["immer","War falsch eingetragen"]], priceFrom.mode, k=>{ priceFrom.mode = k; dayBox.hidden = k!=="ab"; }), dayBox);
+    }
+    const past = Geld.periods(it).slice(0,-1);
+    if (past.length) priceBox.append(field("Frühere Preise", h("div",{class:"list"}, past.map(p => h("div",{class:"row"}, h("div",{class:"main"}, h("span",{class:"t"}, eur(p.cost)+(INTERVAL[p.interval]||INTERVAL.monatlich).short), h("span",{class:"m"}, "bis "+fmt(addDays(parse(p.to),-1)))),
+      h("button",{class:"btn sm ghost", type:"button", onclick:()=>{ it.prices = it.prices.filter(x=>x.to!==p.to); delete priceBox.dataset.on; drawPrice(); }}, "Entfernen"))))));
+  }
   let calcBox = null, calLinkBox = h("div",{class:"btns"});
 
   if (kind==="termin"){
@@ -1244,11 +1264,13 @@ function openForm(kind, existing, google, opt={}){
     body.push(more(existing && (it.tags || it.item), front ? null : owner, field("Schlagworte", inp("tags","text",{placeholder:"z. B. Haus, Urlaub"}))));
   }
   if (kind==="vertrag"){
+    it.prices = (it.prices||[]).slice();
     const extra = []; // steht unter „Mehr Angaben“
     body.push(field("Vertrag", inp("name","text",{placeholder:"z. B. Handyvertrag", autocomplete:"off"})));
     extra.push(h("div",{class:"grid2"}, field("Anbieter", inp("provider","text",{placeholder:"z. B. Telekom"})), field("Kategorie", (()=>{ const s=h("select",{id:"f_category"}, ["","Wohnen","Energie","Telefon & Internet","Versicherung","Mobilität","Finanzen","Abo & Streaming","Gesundheit & Sport","Sonstiges"].map(o=>h("option",{value:o}, o||"wählen"))); s.value=it.category||""; s.addEventListener("change",()=>{ it.category=s.value; }); return s; })())));
     body.push(h("div",{class:"grid2"}, field("Kosten (€)", inp("cost","number",{inputmode:"decimal", step:"0.01", min:"0"})),
-      field("Zahlweise", (()=>{ const s=h("select",{id:"f_interval"}, Object.entries(INTERVAL).map(([k,v])=>h("option",{value:k}, v.l))); s.value=it.interval||"monatlich"; s.addEventListener("change",()=>{ it.interval=s.value; }); return s; })())));
+      field("Zahlweise", (()=>{ const s=h("select",{id:"f_interval"}, Object.entries(INTERVAL).map(([k,v])=>h("option",{value:k}, v.l))); s.value=it.interval||"monatlich"; s.addEventListener("change",()=>{ it.interval=s.value; drawPrice(); }); return s; })())));
+    body.push(priceBox);
     extra.push(field("Wird abgebucht von", (()=>{ const s=h("select",{id:"f_account"}, [["","keinem Konto zuordnen"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l])=>h("option",{value:k},l))); s.value=it.account||""; s.addEventListener("change",()=>{ it.account=s.value; }); return s; })(), "Dann erscheinen die Kosten automatisch als Ausgabe in den Finanzen."));
     extra.push(field("Hauskosten", houseSelect("f_haus", it), "Zählt dann in den Finanzen unter „Haus“ mit, auch ohne Konto."));
     body.push(h("div",{class:"grid2"}, field("Vertragsbeginn", inp("start","date")), field("Mindestlaufzeit (Monate)", inp("minTerm","number",{inputmode:"numeric", min:"0"}), "0 = jederzeit kündbar")));
@@ -1311,7 +1333,7 @@ function openForm(kind, existing, google, opt={}){
     if (url) calLinkBox.append(h("a",{class:"btn ghost", href:url, target:"_blank", rel:"noopener", onclick:()=>{ save(false); }}, h("span",{html:ICON.termine, style:"width:18px;height:18px;display:inline-flex"}), "In Google Kalender"));
   }
   body.forEach(el => el.addEventListener && el.addEventListener("input", updCal));
-  updCalc();
+  updCalc(); drawPrice();
 
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
   if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent=google ? "In Google löschen?" : "Wirklich löschen?"; return; } if (google) { toGoogle(() => Cal.bridge().removeEvent({ id:google.ev }), "In Google gelöscht"); return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); back(); }); }
@@ -1324,6 +1346,12 @@ function openForm(kind, existing, google, opt={}){
     if (google) { toGoogle(async () => { await Cal.saveEvent(google, it); if (it.color !== existing.color) await Cal.setColor(google, it.color); }, "In Google gespeichert"); return true; }
     if (kind==="vertrag" && !(it.name||"").trim()) { toast("Bitte einen Namen für den Vertrag eingeben"); return false; }
     if (kind==="notiz" && !(it.title||"").trim() && !(it.body||"").trim()) { toast("Bitte etwas eintragen"); return false; }
+    if (priceChanged() && priceFrom.mode==="ab") {
+      if (!priceFrom.day) { toast("Bitte eintragen, ab wann der neue Preis gilt"); return false; }
+      if (!it.start || priceFrom.day > it.start) it.prices = Geld.change({ ...existing, prices:it.prices }, it.cost, it.interval, priceFrom.day).prices;
+      else it.prices = [];
+    }
+    if (kind==="vertrag" && !it.prices.length) delete it.prices;
     delete it.example;
     if (it.item && it.title) it.title = it.title.replace(/:\s*$/, "");
     Store.put(it); if (close) { closeSheet(); toast("Gespeichert"); back(); }
@@ -1381,11 +1409,11 @@ async function importData(file){
   let data; try { data = JSON.parse(await file.text()); } catch(e){ toast("Die Datei ist keine gültige Sicherung."); return; }
   const items = Array.isArray(data) ? data : data && data.items;
   if (!Array.isArray(items)) { toast("In der Datei wurden keine Einträge gefunden."); return; }
-  let n = 0;
+  let n = 0; const newer = [];
   for (const i of items) {
     if (!i || !i.id || !["termin","vertrag","notiz","buchung","konto","gegenstand","teil"].includes(i.kind)) continue;
     const cur = Store.items.get(i.id);
-    if (cur && (cur.updated||0) >= (i.updated||0)) continue;
+    if (cur && (cur.updated||0) >= (i.updated||0)) { if (!Abgleich.same(cur, i)) newer.push(i); continue; }
     const back = Sync.st.gone[i.id] !== undefined; // seither gelöscht: gilt als neue Änderung, sonst entfernt der Abgleich es wieder
     if (back || Sync.st.on) Store.items.set(i.id, Object.assign({}, i, { updated: back ? Abgleich.stamp(Sync.st, i.id, i, Date.now()) : i.updated })); else Store.items.set(i.id, Object.assign({}, i));
     if (!back) Abgleich.touch(Sync.st, i.id);
@@ -1397,7 +1425,29 @@ async function importData(file){
     if (files[d.path] && !(await Docs.exists(d)) && await Docs.write(d, files[d.path])) f++;
   }
   render(); Store.persist();
-  toast((n ? n+" Einträge wiederhergestellt" : "Alle Einträge waren schon aktuell") + (f ? ", "+(f===1?"1 Datei":f+" Dateien")+" zurückgeholt" : ""));
+  if (n || f || !newer.length) toast((n ? n+" Einträge wiederhergestellt" : newer.length ? "Keine fehlenden Einträge" : "Alle Einträge waren schon aktuell") + (f ? ", "+(f===1?"1 Datei":f+" Dateien")+" zurückgeholt" : ""));
+  if (newer.length) reviewBackup(newer, data.exportedAt, files);
+}
+// Seit der Sicherung geänderte Einträge: der heutige Stand bleibt, bis man den früheren ausdrücklich zurückholt
+function reviewBackup(list, at, files){
+  closeSheet();
+  const day = at && !isNaN(new Date(at)) ? "vom "+new Date(at).toLocaleString("de-DE",{dateStyle:"medium",timeStyle:"short"}) : "aus der Datei";
+  const put = x => { const cur = Store.items.get(x.id); Store.put(Object.assign({}, x));
+    (x.docs||[]).forEach(async d => { if (files[d.path] && !(await Docs.exists(d))) await Docs.write(d, files[d.path]); }); return cur; };
+  const box = h("div",{style:"display:contents"}), left = new Set(list);
+  const draw = () => { box.textContent = "";
+    [...left].forEach(x => { const cur = Store.items.get(x.id)||{}, diff = diffKeys(cur, x);
+      box.append(h("div",{class:"card"}, h("h3",null, x.kind==="konto" ? accName(x.account) : nameOf(cur.id ? cur : x)),
+        diff.map(f => h("p",{style:"margin:0"}, h("b",null, DIFF_LABEL[f]+": "), "jetzt „"+diffShow(f, cur[f])+"“, damals „"+diffShow(f, x[f])+"“")),
+        diff.length ? null : h("p",{class:"sub"}, "Andere Angaben unterscheiden sich."),
+        h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>{ const cur = put(x); left.delete(x); if (left.size) draw(); else closeSheet(); toast("Früherer Stand zurückgeholt", ()=>Store.put(cur)); }}, "Früheren Stand zurückholen")))); }); };
+  draw(); let armed = false;
+  const all = list.length>1 ? h("button",{class:"btn ghost", type:"button", onclick:()=>{ if (!armed) { armed = true; all.textContent = "Wirklich alle "+left.size+" zurücksetzen?"; return; } const old = [...left].map(put); closeSheet(); toast(old.length+" Einträge zurückgesetzt", ()=>old.forEach(x=>Store.put(x))); }}, "Alle zurückholen") : null;
+  const scrim = h("div",{class:"scrim", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-modal":"true", "aria-label":"Seit der Sicherung geändert"}, h("div",{class:"grab"}),
+    h("div",{class:"sec-h"}, h("h2",null,"Seit der Sicherung geändert"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
+    h("p",{class:"sub", style:"margin:0"}, (list.length===1 ? "Ein Eintrag ist" : list.length+" Einträge sind")+" heute anders als in der Sicherung "+day+". Es bleibt alles, wie es ist, außer du holst einen früheren Stand zurück."),
+    box, h("div",{class:"btns"}, h("button",{class:"btn pri", type:"button", style:"flex:1", onclick:closeSheet}, "Alles so lassen"), all)));
+  document.body.append(scrim);
 }
 
 /* ---------- examples (marked, removable) ---------- */
@@ -1455,15 +1505,20 @@ function occurrences(from, to, acc){
     }
   };
   Store.all("buchung").forEach(b => {
+    if (b.type === "umbuchung") { // weder Einnahme noch Ausgabe: je Konto ein Zu- oder Abgang, über alle Konten null
+      if (acc === "haus" || (acc !== "alle" && b.account !== acc && b.to !== acc)) return;
+      const n = Number(b.amount)||0, way = accName(b.account)+" an "+accName(b.to);
+      expand(parse(b.date), (REPEAT[b.repeat]||REPEAT.keine)[1], parse(b.repeatEnd), d => out.push({ date:d, amount: acc === "alle" ? 0 : b.account === acc ? -n : n, moved:n, transfer:true, way, account: acc === "alle" ? b.account : acc, category:"Umbuchung", text:b.note||"Umbuchung", src:b, kind:"buchung", recurring: !!(REPEAT[b.repeat]||[0,0])[1] }));
+      return;
+    }
     if (!inAcc(b)) return;
     const amt = (Number(b.amount)||0) * (b.type === "einnahme" ? 1 : -1);
     expand(parse(b.date), (REPEAT[b.repeat]||REPEAT.keine)[1], parse(b.repeatEnd), d => out.push({ date:d, amount:amt, account:b.account, category: acc==="haus" ? b.haus : b.category||"Sonstiges", text:b.note||b.category||"", src:b, kind:"buchung", recurring: !!(REPEAT[b.repeat]||[0,0])[1] }));
   });
   Store.all("vertrag").forEach(c => {
     if (!inAcc(c)) return;
-    const iv = INTERVAL[c.interval] || INTERVAL.monatlich;
     const end = c.cancelled ? parse(c.cancelledTo) : null;
-    expand(parse(c.start), iv.div, end, d => out.push({ date:d, amount:-(Number(c.cost)||0), account:c.account, category: acc==="haus" ? c.haus : "Abos & Verträge", text:c.name||"Vertrag", src:c, kind:"vertrag", recurring:true }));
+    Geld.periods(c).forEach(p => expand(parse(c.start), (INTERVAL[p.interval] || INTERVAL.monatlich).div, end, d => (p.from && iso(d) < p.from) || (p.to && iso(d) >= p.to) ? null : out.push({ date:d, amount:-p.cost, account:c.account, category: acc==="haus" ? c.haus : "Abos & Verträge", text:c.name||"Vertrag", src:c, kind:"vertrag", recurring:true })));
   });
   return out.sort((a,b)=>b.date-a.date || a.amount-b.amount);
 }
@@ -1491,8 +1546,8 @@ function vFinanzen(){
   const chips = h("div",{class:"chips"}, [["alle","Alle Konten"],["haus","Haus"]].concat(ACCOUNTS.map(([k])=>[k, accName(k)])).map(([k,l]) => h("button",{class:"chip", "aria-pressed": String(finAcc===k), onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }}, l)));
   if (finAcc === "haus") return vHaus(chips);
   const from = new Date(finMonth), to = new Date(finMonth.getFullYear(), finMonth.getMonth()+1, 0);
-  const occ = occurrences(from, to, finAcc);
-  const inc = sum(occ.filter(o=>o.amount>0).map(o=>o.amount)), exp = -sum(occ.filter(o=>o.amount<0).map(o=>o.amount)), res = inc - exp;
+  const occ = occurrences(from, to, finAcc), real = occ.filter(o=>!o.transfer), moves = occ.filter(o=>o.transfer);
+  const inc = sum(real.filter(o=>o.amount>0).map(o=>o.amount)), exp = -sum(real.filter(o=>o.amount<0).map(o=>o.amount)), res = inc - exp;
   const known = (finAcc==="alle" ? ACCOUNTS.map(a=>a[0]) : [finAcc]).filter(k=>balance(k)!==null), total = sum(known.map(k=>balance(k)));
   const lead = h("div",null, h("div",{class:"big"}, money(known.length ? total : res)),
     h("div",{class:"under"}, !known.length ? "Ergebnis im "+finMonth.toLocaleDateString("de-DE",{month:"long", year:"numeric"}) : finAcc!=="alle" ? "Kontostand heute" : known.length===ACCOUNTS.length ? "Kontostand heute, alle Konten" : "Kontostand heute, "+known.map(accName).join(" und ")), chips);
@@ -1505,9 +1560,10 @@ function vFinanzen(){
     h("div",null, h("span",null,"Einnahmen"), h("b",{class:"pos"}, eur(inc))),
     h("div",null, h("span",null,"Ausgaben"), h("b",{class:"neg"}, eur(exp))),
     h("div",null, h("span",null,"Ergebnis"), h("b",{class: res>=0?"pos":"neg"}, money(res)))));
+  if (moves.length) out.push(h("p",{class:"sub", style:"margin:0"}, finAcc==="alle" ? "Umbuchungen zwischen deinen Konten zählen hier nicht mit." : "Dazu Umbuchungen: "+money(sum(moves.map(o=>o.amount)))+". Sie ändern den Kontostand, sind aber weder Einnahme noch Ausgabe."));
   if (finAcc === "alle") {
     out.push(h("div",{class:"list"}, ACCOUNTS.map(([k]) => {
-      const o = occurrences(from, to, k), r = sum(o.map(x=>x.amount)), b = balance(k);
+      const o = occurrences(from, to, k).filter(x=>!x.transfer), r = sum(o.map(x=>x.amount)), b = balance(k);
       return h("button",{class:"row", onclick:()=>{ finAcc=k; lsSet("lebensordner.finAcc",k); render(); }},
         h("div",{class:"main"}, h("span",{class:"t"}, accName(k)), h("span",{class:"m"}, b===null ? "Kontostand: noch kein Anfangsstand" : "Kontostand heute: "+money(b))),
         h("span",{class:"amt "+(r>=0?"pos":"neg")}, money(r)));
@@ -1521,14 +1577,14 @@ function vFinanzen(){
       h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:()=>openAccount(finAcc)}, b===null ? "Kontostand eintragen" : "Konto bearbeiten"))));
   }
   const cats = {};
-  occ.filter(o=>o.amount<0).forEach(o => { cats[o.category] = (cats[o.category]||0) - o.amount; });
+  real.filter(o=>o.amount<0).forEach(o => { cats[o.category] = (cats[o.category]||0) - o.amount; });
   const top = Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
   if (top.length) out.push(h("section",null, h("h2",null,"Ausgaben nach Kategorie"), h("div",{class:"bars"}, top.map(([c,v]) => h("div",{class:"bar"}, h("span",null,c), h("span",{class:"amt"}, eur(v)), h("div",{class:"track"}, h("i",{style:"width:"+Math.max(2,Math.round(v/top[0][1]*100))+"%"})))))));
   out.push(h("section",null, h("div",{class:"sec-h"}, h("h2",null,"Buchungen"), h("span",{class:"sub"}, occ.length+" im Monat")),
     occ.length ? h("div",{class:"list"}, occ.map(o => h("button",{class:"row", onclick:()=> o.kind==="vertrag" ? openForm("vertrag", o.src) : openBooking(o.src)},
-      dateBox(o.date, o.amount>=0 ? "ok" : ""),
-      h("div",{class:"main"}, h("span",{class:"t"}, o.text || o.category), h("span",{class:"m"}, [o.category !== o.text ? o.category : null, finAcc==="alle" ? accName(o.account) : null, o.kind==="vertrag" ? "aus Vertrag" : o.recurring ? "Dauerauftrag" : null].filter(Boolean).join(", "))),
-      h("div",{class:"side"}, h("span",{class:"amt "+(o.amount>=0?"pos":"neg")}, money(o.amount)), o.src.example ? h("span",{class:"pill acc"},"Beispiel") : null))))
+      dateBox(o.date, o.amount>=0 && !o.transfer ? "ok" : ""),
+      h("div",{class:"main"}, h("span",{class:"t"}, o.text || o.category), h("span",{class:"m"}, [o.category !== o.text ? o.category : null, o.transfer ? o.way : finAcc==="alle" ? accName(o.account) : null, o.kind==="vertrag" ? "aus Vertrag" : o.recurring ? "Dauerauftrag" : null].filter(Boolean).join(", "))),
+      h("div",{class:"side"}, h("span",{class:"amt "+(o.transfer?"":o.amount>=0?"pos":"neg")}, o.transfer && finAcc==="alle" ? eur(o.moved) : money(o.amount)), o.src.example ? h("span",{class:"pill acc"},"Beispiel") : null))))
     : h("div",{class:"empty"}, h("b",null,"Keine Buchungen in diesem Monat."), "Tippe auf das Plus, um eine Einnahme oder Ausgabe einzutragen. Gehalt, Miete und Sparraten legst du einmal als Dauerauftrag an. Verträge mit Konto erscheinen von selbst.")));
   out.push(h("div",{class:"btns"},
     h("button",{class:"btn ghost sm", onclick:()=>exportCsv(from, to, "monat")}, "Monat als CSV"),
@@ -1540,12 +1596,12 @@ const openCost = src => src.kind==="vertrag" ? openForm("vertrag", src) : openBo
 const costName = src => src.kind==="vertrag" ? src.name||"Vertrag" : src.note||src.category||"Ausgabe";
 // Ausgabe oder Vertrag als Kostenposten: Betrag, Abstand der Zahlungen in Monaten und nächste Zahlung
 function houseCost(src){
-  const v = src.kind==="vertrag", months = v ? (INTERVAL[src.interval]||INTERVAL.monatlich).div : (REPEAT[src.repeat]||REPEAT.keine)[1];
+  const v = src.kind==="vertrag", price = v ? priceNow(src) : null, months = v ? (INTERVAL[price.interval]||INTERVAL.monatlich).div : (REPEAT[src.repeat]||REPEAT.keine)[1];
   const base = parse(v ? src.start : src.date), end = parse(v ? (src.cancelled ? src.cancelledTo : "") : src.repeatEnd), t = today();
   let next = base;
   for (let k = 1; months && next && next < t; k++) next = addMonths(base, k*months);
   if (next && (next < t || (end && next > end))) next = null;
-  return { src, months, end, next, noStart: !base && !(v && src.cancelled), amount: Number(v ? src.cost : src.amount)||0 };
+  return { src, months, end, next, noStart: !base && !(v && src.cancelled), amount: v ? price.cost : Number(src.amount)||0 };
 }
 function houseChart(){
   if (houseMode === "monat") return null;
@@ -1591,7 +1647,7 @@ function openHouseAssign(){
   const likely = i => i.haus ? 0 : ["Wohnen","Energie"].includes(i.category) ? 1 : i.category==="Versicherung" ? 2 : 3;
   const list = Store.all("vertrag").filter(c=>!c.cancelled || c.haus).concat(Store.all("buchung").filter(b => b.type==="ausgabe" && (b.haus || b.category==="Wohnen" || (b.repeat && b.repeat!=="keine"))))
     .sort((a,b)=> likely(a)-likely(b) || costName(a).localeCompare(costName(b),"de"));
-  const row = i => { const c = houseCost(i), rhythm = i.kind==="vertrag" ? (INTERVAL[i.interval]||INTERVAL.monatlich).l : (REPEAT[i.repeat]||REPEAT.keine)[0];
+  const row = i => { const c = houseCost(i), rhythm = i.kind==="vertrag" ? (INTERVAL[priceNow(i).interval]||INTERVAL.monatlich).l : (REPEAT[i.repeat]||REPEAT.keine)[0];
     const it = { haus:i.haus };
     return field(costName(i)+", "+eur(c.amount)+" "+rhythm, houseSelect("h_"+i.id, it, ()=>Store.put(Object.assign({}, Store.items.get(i.id), { haus:it.haus }))), i.kind==="buchung" && !c.months ? "Ausgabe vom "+fmt(parse(i.date)) : null); };
   const scrim = h("div",{class:"scrim a-finanzen", onclick:e=>{ if(e.target===scrim) closeSheet(); }}, h("div",{class:"sheet", role:"dialog", "aria-label":"Ausgaben zuordnen"}, h("div",{class:"grab"}),
@@ -1610,30 +1666,37 @@ function openBooking(existing, preset){
   catSel.addEventListener("change", ()=>{ it.category = catSel.value; });
   fillCats();
   const amt = h("input",{type:"text", id:"b_amount", inputmode:"decimal", placeholder:"0,00", autocomplete:"off"});
-  amt.value = it.amount ? String(it.amount).replace(".",",") : "";
-  amt.addEventListener("input", ()=>{ const v = parseFloat(amt.value.replace(/\./g,"").replace(",",".")); it.amount = isNaN(v) ? "" : Math.round(Math.abs(v)*100)/100; });
+  amt.value = it.amount ? Geld.input(it.amount) : "";
+  amt.addEventListener("input", ()=>{ it.amount = Geld.parse(amt.value); });
   const dt = h("input",{type:"date", id:"b_date"}); dt.value = it.date||""; dt.addEventListener("input", ()=>{ it.date = dt.value; });
   const note = h("input",{type:"text", id:"b_note", placeholder: "z. B. Wocheneinkauf, Rechnung 2026-041", autocomplete:"off"}); note.value = it.note||""; note.addEventListener("input", ()=>{ it.note = note.value; });
   const rep = h("select",{id:"b_repeat"}, Object.entries(REPEAT).map(([k,[l]])=>h("option",{value:k}, k==="keine"?"nein, einmalig":l))); rep.value = it.repeat||"keine";
   const endBox = field("Dauerauftrag endet am", (()=>{ const e=h("input",{type:"date", id:"b_repeatEnd"}); e.value=it.repeatEnd||""; e.addEventListener("input",()=>{ it.repeatEnd=e.value; }); return e; })(), "leer = läuft weiter");
   endBox.hidden = (it.repeat||"keine")==="keine";
   rep.addEventListener("change", ()=>{ it.repeat = rep.value; endBox.hidden = rep.value==="keine"; });
-  const houseBox = field("Hauskosten", houseSelect("b_haus", it), "Zählt dann unter „Haus“ mit."); houseBox.hidden = it.type==="einnahme";
+  const accLabel = k => (accSettings(k).label||"").trim() || ({privat:"Privat",gemeinsam:"Gemeinsam",geschaeft:"Geschäft"})[k];
+  const accBox = h("div",{style:"display:contents"}), catBox = field("Kategorie", catSel);
+  const drawAcc = () => { const u = it.type==="umbuchung"; accBox.textContent = ""; catBox.hidden = u;
+    if (u && (!it.to || it.to===it.account)) it.to = ACCOUNTS.map(a=>a[0]).find(k=>k!==it.account);
+    accBox.append(u ? h("span",{class:"label"},"Von") : "", seg(u ? "Von" : "Konto", ACCOUNTS.map(([k])=>[k, accLabel(k)]), it.account, k=>{ it.account=k; if (u) drawAcc(); }));
+    if (u) accBox.append(h("span",{class:"label"},"Auf"), seg("Auf", ACCOUNTS.filter(([k])=>k!==it.account).map(([k])=>[k, accLabel(k)]), it.to, k=>{ it.to=k; })); };
+  drawAcc();
+  const houseBox = field("Hauskosten", houseSelect("b_haus", it), "Zählt dann unter „Haus“ mit."); houseBox.hidden = it.type!=="ausgabe";
   const shop = h("input",{type:"text", id:"b_shop", placeholder:"optional", autocomplete:"off"}); shop.value = it.shop||""; shop.addEventListener("input", ()=>{ it.shop = shop.value; });
-  const house2 = h("details",{class:"more", open: !!(it.item || it.shop || (it.docs||[]).length)}, h("summary",null,"Rechnung, Händler, Gegenstand"), h("div",null, field("Händler oder Firma", shop), field("Gehört zu", itemSelect("b_item", it)), docsField(it, "Rechnung (Foto oder PDF)"))); house2.hidden = it.type==="einnahme";
+  const house2 = h("details",{class:"more", open: !!(it.item || it.shop || (it.docs||[]).length)}, h("summary",null,"Rechnung, Händler, Gegenstand"), h("div",null, field("Händler oder Firma", shop), field("Gehört zu", itemSelect("b_item", it)), docsField(it, "Rechnung (Foto oder PDF)"))); house2.hidden = it.type!=="ausgabe";
   const delBtn = existing ? h("button",{class:"btn danger", type:"button"}, "Löschen") : null;
   if (delBtn) { let armed=false; delBtn.addEventListener("click", ()=>{ if(!armed){ armed=true; delBtn.textContent = existing.repeat && existing.repeat!=="keine" ? "Ganzen Dauerauftrag löschen?" : "Wirklich löschen?"; return; } (it.docs||[]).forEach(d=>Docs.removeFile(d)); Store.remove(it.id); closeSheet(); toast("Gelöscht"); }); }
   const form = h("form",{class:"sheet", role:"dialog", "aria-label":"Buchung", onsubmit:e=>{ e.preventDefault();
       if (!(Number(it.amount) > 0)) { toast("Bitte einen Betrag eingeben"); amt.focus(); return; }
       if (!it.date) { toast("Bitte ein Datum wählen"); return; }
-      if (!it.category) it.category = "Sonstiges";
-      delete it.example; Docs.keep(it); Store.put(it); closeSheet(); toast(it.type==="einnahme" ? "Einnahme gespeichert" : "Ausgabe gespeichert"); }},
+      if (it.type==="umbuchung") { it.category = "Umbuchung"; ["haus","item","shop"].forEach(k => delete it[k]); } else { delete it.to; if (!it.category) it.category = "Sonstiges"; }
+      delete it.example; Docs.keep(it); Store.put(it); closeSheet(); toast(it.type==="umbuchung" ? "Umbuchung gespeichert" : it.type==="einnahme" ? "Einnahme gespeichert" : "Ausgabe gespeichert"); }},
     h("div",{class:"grab"}),
     h("div",{class:"sec-h"}, h("h2",null, existing ? "Buchung" : "Neue Buchung"), h("button",{class:"btn sm ghost", type:"button", onclick:closeSheet}, "Schließen")),
-    seg("Art", [["ausgabe","Ausgabe"],["einnahme","Einnahme"]], it.type, k=>{ it.type=k; it.category=""; fillCats(); houseBox.hidden = house2.hidden = k==="einnahme"; }),
+    seg("Art", [["ausgabe","Ausgabe"],["einnahme","Einnahme"],["umbuchung","Umbuchung"]], it.type, k=>{ it.type=k; it.category=""; fillCats(); drawAcc(); houseBox.hidden = house2.hidden = k!=="ausgabe"; }),
     field("Betrag (€)", amt),
-    seg("Konto", ACCOUNTS.map(([k])=>[k, (accSettings(k).label||"").trim() || ({privat:"Privat",gemeinsam:"Gemeinsam",geschaeft:"Geschäft"})[k]]), it.account, k=>{ it.account=k; }),
-    h("div",{class:"grid2"}, field("Datum", dt), field("Kategorie", catSel)),
+    accBox,
+    h("div",{class:"grid2"}, field("Datum", dt), catBox),
     houseBox,
     field("Beschreibung", note), house2,
     field("Wiederholen (Dauerauftrag)", rep), endBox,
@@ -1647,8 +1710,8 @@ function openAccount(k){
   closeSheet();
   const it = Object.assign({}, accSettings(k));
   const lbl = h("input",{type:"text", id:"a_label", placeholder: (ACCOUNTS.find(a=>a[0]===k)||[])[1]}); lbl.value = it.label||""; lbl.addEventListener("input",()=>{ it.label = lbl.value; });
-  const bal = h("input",{type:"text", id:"a_balance", inputmode:"decimal", placeholder:"z. B. 1.250,00 oder -80,00"}); bal.value = it.startBalance!==undefined && it.startBalance!=="" ? String(it.startBalance).replace(".",",") : "";
-  bal.addEventListener("input",()=>{ const v = parseFloat(bal.value.replace(/\./g,"").replace(",",".")); it.startBalance = isNaN(v) ? "" : Math.round(v*100)/100; });
+  const bal = h("input",{type:"text", id:"a_balance", inputmode:"decimal", placeholder:"z. B. 1.250,00 oder -80,00"}); bal.value = Geld.input(it.startBalance);
+  bal.addEventListener("input",()=>{ it.startBalance = Geld.parse(bal.value, true); });
   const dt = h("input",{type:"date", id:"a_date"}); dt.value = it.startDate || iso(today()); it.startDate = dt.value; dt.addEventListener("input",()=>{ it.startDate = dt.value; });
   const form = h("form",{class:"sheet", role:"dialog", "aria-label":"Konto", onsubmit:e=>{ e.preventDefault(); Store.put(it); closeSheet(); toast("Konto gespeichert"); }},
     h("div",{class:"grab"}),
@@ -1662,13 +1725,15 @@ function openAccount(k){
 }
 async function exportCsv(from, to, label){
   const acc = tab==="haus" ? "haus" : finAcc;
-  const rows = occurrences(from, to, acc).sort((a,b)=>a.date-b.date);
+  const rows = occurrences(from, to, acc).sort((a,b)=>a.date-b.date)
+    .flatMap(o => o.transfer && acc==="alle" ? [{ ...o, amount:-o.moved }, { ...o, amount:o.moved, account:o.src.to }] : [o]), real = rows.filter(o=>!o.transfer), moves = rows.filter(o=>o.transfer);
   const q = v => '"' + String(v==null?"":v).replace(/"/g,'""') + '"';
   const num = n => n.toFixed(2).replace(".", ",");
   const lines = [["Datum","Konto","Art","Kategorie","Beschreibung","Betrag (EUR)","Herkunft"].map(q).join(";")]
-    .concat(rows.map(o => [fmt(o.date), accName(o.account), o.amount>=0?"Einnahme":"Ausgabe", o.category, o.text, num(o.amount), o.kind==="vertrag"?"Vertrag":o.recurring?"Dauerauftrag":"Buchung"].map((v,i)=> i===5 ? v : q(v)).join(";")));
-  const inc = sum(rows.filter(o=>o.amount>0).map(o=>o.amount)), exp = sum(rows.filter(o=>o.amount<0).map(o=>o.amount));
+    .concat(rows.map(o => [fmt(o.date), accName(o.account), o.transfer?"Umbuchung":o.amount>=0?"Einnahme":"Ausgabe", o.category, o.transfer ? (o.src.note ? o.text+", " : "")+o.way : o.text, num(o.amount), o.kind==="vertrag"?"Vertrag":o.recurring?"Dauerauftrag":"Buchung"].map((v,i)=> i===5 ? v : q(v)).join(";")));
+  const inc = sum(real.filter(o=>o.amount>0).map(o=>o.amount)), exp = sum(real.filter(o=>o.amount<0).map(o=>o.amount));
   lines.push("", [q("Summe Einnahmen"),"","","","",num(inc)].join(";"), [q("Summe Ausgaben"),"","","","",num(exp)].join(";"), [q("Ergebnis"),"","","","",num(inc+exp)].join(";"));
+  if (moves.length) lines.push([q("Summe Umbuchungen (weder Einnahme noch Ausgabe)"),"","","","",num(sum(moves.map(o=>o.amount)))].join(";"));
   const csv = "﻿" + lines.join("\r\n");
   const accPart = acc==="alle" ? "alle-konten" : acc;
   const period = label==="jahr" ? String(from.getFullYear()) : label==="quartal" ? from.getFullYear()+"-Q"+(from.getMonth()/3+1) : from.getFullYear()+"-"+pad(from.getMonth()+1);
@@ -1845,12 +1910,11 @@ function docsField(it, label){
   input.addEventListener("change", async () => { const files = [...input.files]; input.value = ""; for (const f of files) { const d = await Docs.attach(it, f); if (d) { if (box.isConnected) it.docs = (it.docs||[]).concat(d); else Docs.removeFile(d); } } draw(); });
   draw(); return box;
 }
-const amount = v => { const n = parseFloat(String(v).replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".")); return isNaN(n) ? "" : Math.round(Math.abs(n)*100)/100; };
 // Eingabefelder, die direkt in den Eintrag schreiben; type "euro" und "zahl" liefern Zahlen
 function hausInput(it, key, type, extra){
   const el = h(type==="textarea" ? "textarea" : "input", Object.assign({ id:"h_"+key, type: type==="textarea" ? null : type==="euro" || type==="zahl" ? "text" : type, inputmode: type==="euro" ? "decimal" : type==="zahl" ? "numeric" : null, autocomplete:"off" }, extra||{}));
-  const v = it[key]; el.value = v===undefined || v===null ? "" : type==="euro" ? (Number.isInteger(+v) ? String(v) : (+v).toFixed(2).replace(".",",")) : v;
-  el.addEventListener("input", ()=>{ it[key] = type==="euro" ? amount(el.value) : type==="zahl" ? (el.value.trim()==="" ? "" : Math.max(0, parseInt(el.value,10)||0)) : el.value; }); return el;
+  const v = it[key]; el.value = v===undefined || v===null ? "" : type==="euro" ? Geld.input(v) : v;
+  el.addEventListener("input", ()=>{ it[key] = type==="euro" ? Geld.parse(el.value) : type==="zahl" ? (el.value.trim()==="" ? "" : Math.max(0, parseInt(el.value,10)||0)) : el.value; }); return el;
 }
 const pick = (it, key, list, empty) => { const s = h("select",{id:"h_"+key}, h("option",{value:""}, empty), list.map(k=>h("option",{value:k},k))); s.value = it[key]||""; s.addEventListener("change",()=>{ it[key] = s.value; }); return s; };
 const suggest = (it, key, list, extra) => { const id = "h_list_"+key; return [hausInput(it, key, "text", Object.assign({ list:id }, extra)), h("datalist",{id}, [...new Set(list.filter(Boolean))].map(v=>h("option",{value:v})))]; };
