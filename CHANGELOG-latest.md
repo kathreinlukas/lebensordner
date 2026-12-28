@@ -1,1 +1,3 @@
-Neu: Lebensordner für den Laptop (Windows). Handy und Laptop gleichen sich über deinen Google Drive ab, auch wenn beide zwischendurch offline sind. Einrichten kannst du das in den Einstellungen unter „Abgleich mit dem Laptop“.
+Neu: Bereich Haus mit Inventar, Ersatzteilen nach Kategorien, Einkaufsliste und Rechnungen. An Geräten und Ersatzteilen kannst du Termine und Erinnerungen eintragen. Die Laptop-App gleicht deine Termine jetzt direkt mit Google Kalender ab und installiert Updates selbst.
+
+Außerdem behoben: Beträge mit Punkt (12.50) werden richtig gelesen. Neue Preise bei Verträgen gelten ab einem Datum und ändern vergangene Monate nicht mehr. Geld zwischen eigenen Konten trägst du als Umbuchung ein. Aus einer Sicherung holst du auch frühere Stände geänderter Einträge zurück. Die Android-Sicherung läuft auch mit vielen Fotos weiter.

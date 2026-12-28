@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ab Android 12. Über 25 MB sichert Android gar nichts mehr, deshalb ohne PDFs und Fotos. Beim direkten Umzug auf ein neues Handy kommen sie mit. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="vertraege/" />
+        <exclude domain="file" path="haus/" />
+    </cloud-backup>
+</data-extraction-rules>

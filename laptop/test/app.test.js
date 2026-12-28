@@ -5,8 +5,8 @@ const ROOT = path.join(__dirname, ".."), WWW = path.join(ROOT, "..", "www"), SHO
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "lebensordner-"));
 const env = { ...process.env }; delete env.NODE_OPTIONS;
 
-async function laptop(g, dir, key){
-  const app = await _electron.launch({ cwd:ROOT, args:process.platform==="linux" ? [".","--no-sandbox"] : ["."], env:{ ...env, LEBENSORDNER_TEST:JSON.stringify({ dir, key, ends:g.ends }) } });
+async function laptop(g, dir, key, more){
+  const app = await _electron.launch({ cwd:ROOT, args:process.platform==="linux" ? [".","--no-sandbox"] : ["."], env:{ ...env, LEBENSORDNER_TEST:JSON.stringify({ dir, key, ends:g.ends, ...more }) } });
   const page = await app.firstWindow(); page.errors = []; page.on("pageerror", e => page.errors.push(String(e)));
   await page.waitForSelector("#gearBtn"); return { app, page };
 }
@@ -36,7 +36,7 @@ async function phone(g, browser){
 }
 const settings = async p => { if (await p.locator("#syncCard").count()===0) await p.click("#gearBtn"); };
 const home = p => p.locator("nav.tabs button").first().click();
-const synced = async p => { await settings(p); await p.getByRole("button", { name:"Jetzt abgleichen" }).click(); await p.waitForTimeout(700); };
+const synced = async p => { await settings(p); await p.locator("#syncCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await p.waitForTimeout(700); };
 async function note(p, title){ await p.locator("nav.tabs button").nth(3).click(); await p.click("#fab"); await p.locator(".sheet input[type=text]").first().fill(title); await p.getByRole("button", { name:"Speichern" }).click(); await p.waitForTimeout(250); }
 const seen = async (p, text) => { await p.locator("nav.tabs button").nth(3).click(); await p.waitForTimeout(60); return p.locator("main").getByText(text, { exact:true }).count(); };
 
@@ -85,4 +85,55 @@ test("Laptop und Handy gleichen sich ab", async t => {
 
   // Neustart: alles noch da
   const again = await laptop(g, dir, key); try { assert.equal(await seen(again.page, "Reifen wechseln"), 1); await synced(again.page); assert.match(await again.page.locator("#syncStatus").textContent(), /Zuletzt/); } finally { await again.app.close(); }
+});
+
+test("Update direkt in der App", async t => {
+  const data = Buffer.alloc(200000, 7); let digest = "sha256:"+"0".repeat(64);
+  const s = http.createServer((q, a) => { if (q.url.startsWith("/datei")) return a.end(data); a.end(JSON.stringify({ tag_name:"v99.0.0", assets:[{ name:"Lebensordner-99.0.0-Setup.exe", size:data.length, digest, browser_download_url:base+"/datei?Setup.exe" }] })); });
+  await new Promise(ok => s.listen(0, "127.0.0.1", ok)); const base = "http://127.0.0.1:"+s.address().port, dir = tmp();
+  const www = path.join(tmp(), "www"), html = path.join(www, "index.html"); fs.cpSync(WWW, www, { recursive:true });
+  fs.writeFileSync(html, fs.readFileSync(html, "utf8").replace("__UPDATE_REPO__", "x/y")); // die Quelle trägt sonst der Release-Build ein
+  const { app, page } = await laptop({}, dir, "", { update:base+"/neueste", www }); t.after(async () => { await app.close().catch(()=>{}); s.closeAllConnections(); s.close(); });
+  await page.route("https://api.github.com/**", async r => r.fulfill({ headers:{ "Access-Control-Allow-Origin":"*" }, json:await (await fetch(base+"/neueste")).json() }));
+  await page.reload();
+  await page.getByRole("button", { name:"Jetzt installieren" }).first().click(); await page.getByText("Das hat nicht geklappt").first().waitFor();
+  assert.equal(await page.getByRole("button", { name:"Im Browser laden" }).count(), 1);
+  digest = "sha256:"+require("node:crypto").createHash("sha256").update(data).digest("hex");
+  await page.getByRole("button", { name:"Jetzt installieren" }).first().click(); await page.getByText("Installation startet").first().waitFor();
+  if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-update.png" });
+  assert.ok(fs.readFileSync(path.join(dir, "update", "Lebensordner-99.0.0-Setup.exe")).equals(data)); assert.deepEqual(page.errors, []);
+});
+
+test("Google Kalender und Ersatzteile am Laptop", async t => {
+  const g = await Google.start(), dir = tmp(), key = path.join(dir, "client_secret.json"); fs.writeFileSync(key, JSON.stringify(Google.KEY));
+  const { app, page } = await laptop(g, dir, key); t.after(async () => { await app.close().catch(()=>{}); g.stop(); });
+  const day = n => { const d = new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }, button = name => page.getByRole("button", { name, exact:true });
+  g.put("k", { summary:"Kaffee mit Eva", start:{ date:day(2) }, end:{ date:day(3) } });
+  // zuerst nur Drive, der Kalender kommt mit einer zweiten Anmeldung dazu
+  await settings(page); await button("Zugangsdatei auswählen").click(); await page.click("#syncConnect"); await page.getByText("Zuletzt abgeglichen:").waitFor();
+  g.calendarScope = false; await page.locator("#calCard").getByRole("button", { name:"Verbinden" }).click(); await page.getByText("Setze bei der Anmeldung alle Häkchen").waitFor();
+  g.calendarScope = true; await page.locator("#calCard").getByRole("button", { name:"Verbinden" }).click(); await page.locator("#calTarget").waitFor();
+  if (SHOTS) await page.locator("#calCard").screenshot({ path:SHOTS+"/laptop-kalender.png" });
+  await page.locator("nav.tabs button").nth(1).click(); await page.getByText("Kaffee mit Eva").first().waitFor();
+
+  await page.locator("nav.tabs button").nth(5).click(); await button("Ersatzteile").click(); await page.click("#fab");
+  await page.fill("#h_name", "Luftfilter G4"); await page.fill("#h_category", "Filter"); await button("Speichern").click();
+  await page.getByRole("heading", { name:"Vorrat" }).or(page.getByRole("heading", { name:"Filter" })).first().waitFor(); assert.equal(await page.getByRole("heading", { name:"Filter" }).count(), 1);
+  await page.locator("main button.main", { hasText:"Luftfilter G4" }).click(); await button("+ Erinnerung").click();
+  await page.fill("#f_title", "Luftfilter G4: wechseln"); await page.fill("#f_due", day(30)); await button("Speichern").click();
+  await page.locator(".sheet").getByText("Luftfilter G4: wechseln").waitFor(); await button("+ Termin").click(); await page.fill("#f_date", day(5)); await button("Speichern").click();
+  await page.locator(".sheet .row", { hasText:"Termin" }).first().waitFor(); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-teil.png" });
+  await button("Schließen").click();
+  // eigener Reiter: alles fürs Haus, auch ohne Zuordnung
+  await page.locator(".chip", { hasText:"Termine" }).click(); assert.equal(await page.locator("main .row").count(), 2);
+  await page.click("#fab"); await page.locator(".kinds").getByRole("button", { name:"Termin" }).click(); await page.fill("#f_title", "Rauchfangkehrer"); await page.fill("#f_date", day(9)); await button("Speichern").click();
+  await page.locator("main .row", { hasText:"Rauchfangkehrer" }).waitFor(); assert.equal(await page.locator("main .row").count(), 3); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-haustermine.png" });
+  for (let i = 0; i < 40 && g.titles().length < 4; i++) await page.waitForTimeout(100);
+  assert.deepEqual(g.titles(), ["Erinnerung: Luftfilter G4: wechseln", "Kaffee mit Eva", "Luftfilter G4", "Rauchfangkehrer"]);
+  // Verschieben in Google kommt zurück, und die Kennung liegt für das Handy in Drive
+  const e = [...g.events.values()].find(x => x.summary==="Luftfilter G4"); g.put(e.id, { summary:"Luftfilter G4 tauschen" });
+  await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await page.waitForTimeout(500);
+  await page.locator("nav.tabs button").nth(1).click(); assert.equal(await page.locator("main").getByText("Luftfilter G4 tauschen").count(), 1);
+  await synced(page); const own = JSON.parse(String([...g.files.values()].find(f => f.name.startsWith("lebensordner-daten-")).body));
+  assert.ok(own.items.some(x => x.kind==="gcal" && x.gid===e.id)); assert.deepEqual(page.errors, []);
 });

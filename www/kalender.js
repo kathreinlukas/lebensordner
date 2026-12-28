@@ -98,9 +98,12 @@ function merge(base, app, google){
    entries: [{ id, type:"termin"|"notiz"|"vertrag", ev }] alles, was im Kalender stehen soll
    links:   { [id]: { ev, sync, cal, base, off?, lost? } } wird direkt geändert
    cb:      apply(entry, value, changed) übernimmt eine Änderung aus Google, drop(entry, why) entfernt den Termin aus der App,
-            save() sichert links */
+            save() sichert links
+   claims:  für mehrere Geräte. get(id) → { gid, by, at } sagt, welches Gerät den Eintrag in Google angelegt hat und unter welcher Google-Kennung;
+            set(id, gid) meldet das für dieses Gerät, drop(id) nimmt es zurück, gids() liefert alle Kennungen. me = Kennung dieses Geräts.
+            Hat ihn ein anderes Gerät angelegt, wird er hier nur verknüpft und nie ein zweites Mal eingetragen. */
 const HOLD = 3; // ab so vielen auf einmal verschwundenen Terminen wird erst gefragt
-async function run({ bridge, calendars, target, shown, entries, links, cb, now, days, decision }){
+async function run({ bridge, calendars, target, shown, entries, links, cb, now, days, decision, claims, me }){
   const t0 = new Date(now); t0.setHours(0,0,0,0);
   const today = iso(t0), old = iso(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()-30));
   const usable = new Set(calendars.filter(c => c.synced).map(c => c.id));
@@ -108,8 +111,11 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   const result = { held:[], dropped:[], events:[], waiting:0 };
 
   // 1. Verknüpfte Kalendereinträge holen. Zeilennummern können nach einem Neuaufbau neu vergeben sein, deshalb zählt die Google-Kennung.
+  const claim = id => (claims && claims.get(id)) || null, fresh = new Set(); // fresh: hier neu anzulegen, auch wenn es schon eine Kennung gab
   const linkList = Object.values(links).filter(l => !l.off);
-  const got = linkList.length ? (await bridge.getEvents({ ids:linkList.map(l=>l.ev), syncIds:linkList.map(l=>l.sync).filter(Boolean) })).events : [];
+  const known = entries.map(e => { const c = claim(e.id), l = links[e.id]; return c && c.gid && !(l && l.sync===c.gid) ? c.gid : null; }).filter(Boolean);
+  const moved = (id, l) => { const c = claim(id); return !!(c && c.gid && l.sync && c.gid!==l.sync && c.by!==me); }; // ein anderes Gerät hat ihn neu angelegt
+  const got = linkList.length || known.length ? (await bridge.getEvents({ ids:linkList.map(l=>l.ev), syncIds:linkList.map(l=>l.sync).filter(Boolean).concat(known) })).events : [];
   const evById = new Map(got.map(e => [e.id, e])), evBySync = new Map(got.filter(e=>e.sync).map(e => [e.sync, e]));
   const find = l => {
     const e = evById.get(l.ev);
@@ -125,28 +131,32 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   for (const id of Object.keys(links)) {
     const l = links[id], entry = byId.get(id);
     if (l.off) { // in Google gelöschte Aufgabe oder Frist: bleibt weg, bis sie in der App geändert wird
-      if (!entry || !same(entry.ev, l.base, FIELDS.concat(WHEN))) delete links[id];
+      if (!entry || moved(id, l)) delete links[id];
+      else if (!same(entry.ev, l.base, FIELDS.concat(WHEN))) { delete links[id]; fresh.add(id); }
       continue;
     }
     const e = find(l);
     if (!entry) {
       if (e) { await bridge.removeEvent({ id:e.id }); delete links[id]; }
       else if (usable.has(l.cal)) delete links[id];
+      if (!links[id] && claims) claims.drop(id);
       continue;
     }
     if (!e) {
       const changed = !same(entry.ev, l.base, FIELDS.concat(WHEN));
       if (!usable.has(l.cal)) { // Konto entfernt, Synchronisierung aus oder neues Handy: niemals als Löschung werten
         l.lost = l.lost || now;
-        if (now - l.lost > 3*DAY && usable.has(target) && l.cal !== target) { delete links[id]; create.push(entry); } else { create.push(Object.assign({ matchOnly:true }, entry)); }
+        if (now - l.lost > 3*DAY && usable.has(target) && l.cal !== target) { fresh.add(id); delete links[id]; create.push(entry); } else { create.push(Object.assign({ matchOnly:true }, entry)); }
       }
+      else if (moved(id, l)) delete links[id];
       else if (entry.type === "termin" && l.base.date < old) continue; // Google hält alte Termine nicht dauerhaft auf dem Handy vor
-      else if (changed) { delete links[id]; create.push(entry); }
+      else if (changed) { fresh.add(id); delete links[id]; create.push(entry); }
       else if (entry.type === "termin") missing.push(entry);
       else l.off = true;
       continue;
     }
     l.ev = e.id; l.cal = e.cal; if (e.sync) l.sync = e.sync; delete l.lost;
+    if (claims && l.sync) { const c = claim(id); if (!c || (c.by===me && c.gid!==l.sync)) claims.set(id, l.sync); }
     if (e.recurring) { // wurde in Google zur Serie: ab jetzt führt Google ihn
       if (entry.type === "termin") { delete links[id]; result.dropped.push(entry); cb.drop(entry, "serie"); }
       continue;
@@ -164,7 +174,7 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   if (missing.length >= HOLD && !decision) result.held = missing;
   else missing.forEach(entry => {
     delete links[entry.id];
-    if (decision === "keep") create.push(entry); else { result.dropped.push(entry); cb.drop(entry, "geloescht"); }
+    if (decision === "keep") { fresh.add(entry.id); create.push(entry); } else { result.dropped.push(entry); cb.drop(entry, "geloescht"); }
   });
   await cb.save();
 
@@ -177,26 +187,34 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   const taken = linked();
   for (const entry of create) {
     if (!usable.has(target)) { result.waiting++; continue; }
-    const match = seen.find(e => e.cal===target && !e.recurring && !taken.has(e.id) && (g => g.title===entry.ev.title && (entry.type==="vertrag" || (g.date===entry.ev.date && g.time===entry.ev.time)))(fromEvent(e)));
+    const c = fresh.has(entry.id) ? null : claim(entry.id), own = c && c.gid && evBySync.get(c.gid), byId = own && !own.recurring && !taken.has(own.id) ? own : null;
+    const match = byId || seen.find(e => e.cal===target && !e.recurring && !taken.has(e.id) && (g => g.title===entry.ev.title && (entry.type==="vertrag" || (g.date===entry.ev.date && g.time===entry.ev.time)))(fromEvent(e)));
     if (!match && entry.matchOnly) { result.waiting++; continue; }
-    let id, value = entry.ev;
+    // Ein anderes Gerät legt ihn an oder hat es getan: warten, bis Google ihn auch hier zeigt
+    if (!match && c && c.by!==me && (c.gid || now-c.at < 3*DAY)) continue;
+    let id, value = entry.ev, sync = match ? match.sync : "";
     if (match) {
       id = match.id;
-      const g = fromEvent(match), fill = entry.type==="vertrag" ? [] : ["location","note"].filter(k => !value[k] && g[k]);
+      const g = fromEvent(match), fill = byId || entry.type==="vertrag" ? [] : ["location","note"].filter(k => !value[k] && g[k]);
       value = Object.assign({}, value, pick(g, fill)); // Ort und Notiz aus Google nicht mit leeren Feldern überschreiben
       const diff = FIELDS.concat(WHEN).filter(k => value[k] !== g[k]);
       if (diff.length) await bridge.updateEvent({ id, ...toEvent(value, diff) });
       if (fill.length) cb.apply(entry, value, fill);
-    } else id = (await bridge.createEvent({ calendarId:target, ...toEvent(entry.ev) })).id;
-    links[entry.id] = { ev:id, sync:match ? match.sync : "", cal:target, base:value };
+      if (claims && !c) claims.set(entry.id, sync);
+    } else {
+      const made = await bridge.createEvent({ calendarId:target, ...toEvent(entry.ev) }); id = made.id; sync = made.sync||"";
+      if (claims) claims.set(entry.id, sync);
+    }
+    links[entry.id] = { ev:id, sync, cal:match ? match.cal : target, base:value };
     taken.add(id);
     await cb.save();
   }
 
   // 4. Was nur in Google steht, zeigt die App direkt aus dem Kalender an
   const show = new Set(shown), mine = linked();
+  const claimed = claims ? claims.gids() : new Set(); // Einträge der App, die ein anderes Gerät eingetragen hat
   const writable = new Set(calendars.filter(c => c.writable).map(c => c.id));
-  result.events = seen.filter(e => show.has(e.cal) && !mine.has(e.id)).map(e => {
+  result.events = seen.filter(e => show.has(e.cal) && !mine.has(e.id) && !claimed.has(e.sync)).map(e => {
     const v = fromEvent(e);
     return Object.assign({ key:e.id+"@"+e.begin, ev:e.id, begin:e.begin, end:e.end, cal:e.cal, color:e.color, series:seriesKey(e), recurring:e.recurring, editable:writable.has(e.cal) && !e.recurring && !e.guests, last:lastDay(v) }, v, { title:v.title||"(ohne Titel)" });
   }).filter(v => v.last >= today);
