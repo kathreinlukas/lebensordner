@@ -57,7 +57,7 @@ const HANDLERS = {
     try { zugang.setKey(await fs.readFile(r.filePaths[0], "utf8")); return { ok:true }; } catch(e){ return { error:e.message }; }
   }
 };
-function openWeb(url){ let u; try { u = new URL(url); } catch(e){ return; } if (u.protocol==="https:") shell.openExternal(u.href); }
+function openWeb(url){ let u; try { u = new URL(url); } catch(e){ return; } if (u.protocol==="https:" || /^tel:\+?\d+$/.test(u.href) || /^mailto:[^?\s]+$/.test(u.href)) shell.openExternal(u.href); }
 
 function createWindow(){
   let state = {}; try { state = JSON.parse(fsSync.readFileSync(dir("fenster.json"), "utf8")); } catch(e){ /* erster Start */ }

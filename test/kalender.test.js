@@ -113,3 +113,29 @@ test("Farben: Google-Farbe auf die nächste App-Farbe, Serie hat eine Kennung, F
   const l = w.links.a; Object.assign(w.cal.get(l.ev), { title:"Zahnarzt neu" }); await w.sync();
   assert.deepEqual([w.items.get("a").title, w.items.get("a").color], ["Zahnarzt neu", "rot"]); await w.settled();
 });
+
+test("Serie: jeder Tag ist ein eigener Kalendereintrag, einzelne lassen sich in Google löschen und verschieben", async () => {
+  const w = world(), days = ["2026-03-11","2026-03-18","2026-03-25"], skip = new Set(), own = [];
+  const list = () => days.filter(d=>!skip.has(d)).map(d => ({ id:"s@"+d, of:"s", day:d, type:"termin", ev:K.fromTermin({ title:"Müll", date:d }) })).concat(own.map(x => ({ id:x.id, type:"termin", ev:K.fromTermin(x) })));
+  const sync = () => K.run({ bridge:w.bridge, calendars:w.calendars, target:w.target, shown:w.shown, links:w.links, now:w.now, days:365, entries:list(), cb:{ save:async()=>{}, drop:e=>skip.add(e.day),
+    apply:(e,v,c)=>{ if (!e.of) return; skip.add(e.day); own.push(K.applyTermin({ id:"neu", title:"Müll", date:e.day }, v, c)); w.links.neu = w.links[e.id]; delete w.links[e.id]; return "ersetzt"; } } });
+  await sync(); assert.equal(w.cal.size, 3); let n = w.writes; await sync(); assert.equal(w.writes, n);
+  const at = d => [...w.cal.values()].find(e => K.fromEvent(e).date===d);
+  w.cal.delete(at("2026-03-11").id); await sync(); assert.deepEqual([...skip], ["2026-03-11"]); assert.equal(w.cal.size, 2);
+  Object.assign(at("2026-03-18"), K.toEvent({ date:"2026-03-19", time:"", dur:1440 }, ["date"])); n = w.writes; const r = await sync();
+  assert.equal(own[0].date, "2026-03-19"); assert.ok(skip.has("2026-03-18")); assert.equal(w.cal.size, 2); assert.equal(w.writes, n); assert.equal(r.events.length, 0);
+  await sync(); assert.equal(w.writes, n); assert.equal(own.length, 1);
+});
+test("Serie: ein schon vorhandener Google-Termin mit eigener Notiz bleibt unberührt", async () => {
+  const w = world(), id = w.google({ title:"Müll", date:"2026-03-11", time:"", dur:1440, note:"blaue Tonne" });
+  await K.run({ bridge:w.bridge, calendars:w.calendars, target:w.target, shown:w.shown, links:w.links, now:w.now, days:365, entries:[{ id:"s@2026-03-11", of:"s", day:"2026-03-11", type:"termin", ev:K.fromTermin({ title:"Müll", date:"2026-03-11" }) }], cb:{ save:async()=>{}, drop:()=>{}, apply:()=>{} } });
+  assert.equal(w.cal.get(id).note, "blaue Tonne"); assert.equal(w.cal.size, 2);
+});
+test("Serie auf zwei Geräten: ein in Google verschobener Tag wird vom anderen Gerät nicht gelöscht", async () => {
+  const w = world(), id = w.google({ title:"Müll", date:"2026-03-12", time:"", dur:1440 }), sync = w.cal.get(id).sync;
+  // Dieses Gerät kennt noch die alte Verknüpfung; das andere hat den Tag schon in den Termin „neu“ umgewandelt
+  w.links["s@2026-03-11"] = { ev:id, sync, cal:G, base:K.fromTermin({ title:"Müll", date:"2026-03-11" }) };
+  const claims = new Map([["neu", { gid:sync, by:"b", at:NOW }]]), api = { get:k=>claims.get(k), set:(k,gid)=>claims.set(k,{ gid, by:"a", at:NOW }), drop:k=>claims.delete(k), gids:()=>new Set([...claims.values()].map(c=>c.gid)) };
+  await K.run({ bridge:w.bridge, calendars:w.calendars, target:w.target, shown:w.shown, links:w.links, now:w.now, days:365, claims:api, me:"a", entries:[{ id:"neu", type:"termin", ev:K.fromTermin({ title:"Müll", date:"2026-03-12" }) }], cb:{ save:async()=>{}, drop:()=>assert.fail(), apply:()=>assert.fail() } });
+  assert.equal(w.cal.size, 1); assert.deepEqual(Object.keys(w.links), ["neu"]); assert.equal(w.links.neu.ev, id);
+});
