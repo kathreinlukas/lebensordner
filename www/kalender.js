@@ -74,7 +74,7 @@ function applyTermin(t, v, changed){
   }
   return o;
 }
-const NOTE_PREFIX = { aufgabe:"Aufgabe: ", erinnerung:"Erinnerung: " };
+const NOTE_PREFIX = { aufgabe:"Aufgabe: ", erinnerung:"Erinnerung: ", wartung:"Wartung: " };
 function fromNotiz(n){
   return make({ title:NOTE_PREFIX[n.type]+(n.title||"(ohne Titel)"), date:n.due, time:n.dueTime, dur:n.dueTime ? (n.dur==null ? 60 : n.dur) : 1440, location:"", note:n.body });
 }
@@ -96,9 +96,10 @@ function merge(base, app, google){
 
 /* Ein Durchlauf des Abgleichs.
    entries: [{ id, type:"termin"|"notiz"|"vertrag", ev }] alles, was im Kalender stehen soll
+            Ein wiederkehrender Termin kommt als mehrere Einträge mit of = Kennung der Serie, einer je Tag.
    links:   { [id]: { ev, sync, cal, base, off?, lost? } } wird direkt geändert
    cb:      apply(entry, value, changed) übernimmt eine Änderung aus Google, drop(entry, why) entfernt den Termin aus der App,
-            save() sichert links
+            save() sichert links. Liefert apply "ersetzt", gibt es den Eintrag nicht mehr
    claims:  für mehrere Geräte. get(id) → { gid, by, at } sagt, welches Gerät den Eintrag in Google angelegt hat und unter welcher Google-Kennung;
             set(id, gid) meldet das für dieses Gerät, drop(id) nimmt es zurück, gids() liefert alle Kennungen. me = Kennung dieses Geräts.
             Hat ihn ein anderes Gerät angelegt, wird er hier nur verknüpft und nie ein zweites Mal eingetragen. */
@@ -137,6 +138,7 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
     }
     const e = find(l);
     if (!entry) {
+      if (e && claims && l.sync && !claim(id) && claims.gids().has(l.sync)) { delete links[id]; continue; } // gehört jetzt zu einem anderen Eintrag
       if (e) { await bridge.removeEvent({ id:e.id }); delete links[id]; }
       else if (usable.has(l.cal)) delete links[id];
       if (!links[id] && claims) claims.drop(id);
@@ -169,7 +171,8 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
     const m = merge(l.base, entry.ev, g);
     if (m.toGoogle.length) await bridge.updateEvent({ id:e.id, ...toEvent(m.value, m.toGoogle) });
     l.base = m.value;
-    if (m.toApp.length) cb.apply(entry, m.value, m.toApp);
+    // Ein einzelner Tag einer Serie wird dabei zu einem eigenen Termin, den die App selbst verknüpft
+    if (m.toApp.length && cb.apply(entry, m.value, m.toApp) === "ersetzt") result.dropped.push(entry);
   }
   if (missing.length >= HOLD && !decision) result.held = missing;
   else missing.forEach(entry => {
@@ -188,7 +191,7 @@ async function run({ bridge, calendars, target, shown, entries, links, cb, now, 
   for (const entry of create) {
     if (!usable.has(target)) { result.waiting++; continue; }
     const c = fresh.has(entry.id) ? null : claim(entry.id), own = c && c.gid && evBySync.get(c.gid), byId = own && !own.recurring && !taken.has(own.id) ? own : null;
-    const match = byId || seen.find(e => e.cal===target && !e.recurring && !taken.has(e.id) && (g => g.title===entry.ev.title && (entry.type==="vertrag" || (g.date===entry.ev.date && g.time===entry.ev.time)))(fromEvent(e)));
+    const match = byId || seen.find(e => e.cal===target && !e.recurring && !taken.has(e.id) && (g => g.title===entry.ev.title && (entry.type==="vertrag" || (g.date===entry.ev.date && g.time===entry.ev.time && (!entry.of || ["location","note"].every(k => entry.ev[k] || !g[k])))))(fromEvent(e)));
     if (!match && entry.matchOnly) { result.waiting++; continue; }
     // Ein anderes Gerät legt ihn an oder hat es getan: warten, bis Google ihn auch hier zeigt
     if (!match && c && c.by!==me && (c.gid || now-c.at < 3*DAY)) continue;

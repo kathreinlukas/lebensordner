@@ -137,3 +137,63 @@ test("Google Kalender und Ersatzteile am Laptop", async t => {
   await synced(page); const own = JSON.parse(String([...g.files.values()].find(f => f.name.startsWith("lebensordner-daten-")).body));
   assert.ok(own.items.some(x => x.kind==="gcal" && x.gid===e.id)); assert.deepEqual(page.errors, []);
 });
+
+test("Haus Teil 2: Serie im Google Kalender, Wartung, Vorhaben, Zähler, Handwerker", async t => {
+  const g = await Google.start(), dir = tmp(), key = path.join(dir, "client_secret.json"); fs.writeFileSync(key, JSON.stringify(Google.KEY));
+  const { app, page } = await laptop(g, dir, key); t.after(async () => { await app.close().catch(()=>{}); g.stop(); }); page.setDefaultTimeout(8000);
+  const day = n => { const d = new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }, de = s => s.split("-").reverse().join(".");
+  const button = name => page.getByRole("button", { name, exact:true }), sheet = page.locator(".sheet"), tab = n => page.locator("nav.tabs button").nth(n).click(), save = () => button("Speichern").click();
+  const chip = name => page.locator("#lead .chip", { hasText:name }).click(), live = title => [...g.events.values()].filter(e => e.status!=="cancelled" && e.summary===title).map(e => e.start.date).sort();
+  const until = async (fn, want) => { for (let i = 0; i < 50 && JSON.stringify(fn())!==JSON.stringify(want); i++) await page.waitForTimeout(100); assert.deepEqual(fn(), want); };
+  const calSync = async () => { await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await page.waitForTimeout(500); };
+  await settings(page); await button("Zugangsdatei auswählen").click(); await page.click("#syncConnect"); await page.getByText("Zuletzt abgeglichen:").waitFor();
+  await page.locator("#calCard").getByRole("button", { name:"Verbinden" }).click(); await page.locator("#calTarget").waitFor();
+
+  // Termin alle zwei Wochen: zwölf Einträge in Google, einzelne fallen aus oder wandern
+  await tab(1); await page.click("#fab"); await page.fill("#f_title", "Restmüll"); await page.fill("#f_date", day(1)); await page.selectOption("#f_every", "2 wochen"); await save();
+  const all = Array.from({ length:12 }, (_, k) => day(1+14*k)); await until(() => live("Restmüll"), all);
+  await page.locator("main .ev", { hasText:"Restmüll" }).first().locator(".open").click(); await page.click("#skipOne");
+  await until(() => live("Restmüll"), [...all.slice(1), day(1+14*12)]);
+  const second = [...g.events.values()].find(e => e.status!=="cancelled" && e.start.date===day(15)), gone = [...g.events.values()].find(e => e.status!=="cancelled" && e.start.date===day(29));
+  g.put(second.id, { start:{ date:day(16) }, end:{ date:day(17) } }); g.put(gone.id, { status:"cancelled" }); await calSync(); await page.waitForTimeout(700);
+  await until(() => live("Restmüll").slice(0,3), [day(16), day(43), day(57)]);
+  await tab(1); assert.equal(await page.locator("main .ev", { hasText:"Restmüll" }).count(), 2); // der verschobene und der nächste der Serie
+  const events = g.rev; await calSync(); assert.equal(g.rev, events, "ein weiterer Abgleich ändert nichts");
+
+  // Aufgabe mit Wiederholung springt weiter und lässt sich zurücknehmen
+  await tab(3); await page.click("#fab"); await sheet.getByRole("button", { name:"Aufgabe" }).click(); await page.fill("#f_title", "Blumen gießen"); await page.fill("#f_due", day(-1)); await page.selectOption("#f_every", "own"); await page.fill("#f_everyN", "3"); await page.selectOption("#f_everyUnit", "tage"); await save();
+  const task = page.locator("main .row", { hasText:"Blumen gießen" }); await task.locator(".check").click(); await task.getByText(de(day(2))).waitFor(); await button("Rückgängig").click(); await task.getByText(de(day(-1))).waitFor();
+
+  // Handwerker, Gerät, Ersatzteil, Wartung
+  await tab(5); await chip("Handwerker"); await page.click("#fab"); await page.fill("#h_name", "Installateur Huber"); await page.fill("#h_phone", "+43 (0)512 / 000-11"); await save();
+  assert.equal(await page.locator("main a[href='tel:+4351200011']").count(), 1);
+  await chip("Inventar"); await page.click("#fab"); await page.fill("#h_name", "Lüftung"); await sheet.locator("summary").click(); await page.selectOption("#h_firm", { label:"Installateur Huber" }); await save();
+  await chip("Ersatzteile"); await page.click("#fab"); await page.fill("#h_name", "Luftfilter"); await save();
+  await chip("Inventar"); await page.locator("main .row", { hasText:"Lüftung" }).click(); assert.equal(await sheet.getByText("Anrufen").count(), 1);
+  await button("+ Wartung").click(); await page.fill("#h_name", "Filterwechsel"); await page.selectOption("#f_every", "6 monate"); await page.fill("#h_due", day(0)); await page.selectOption("#h_addPart", { label:"Luftfilter" }); await save();
+  await sheet.locator(".row", { hasText:"Filterwechsel" }).waitFor(); await button("Schließen").click();
+  await until(() => live("Wartung: Filterwechsel, Lüftung"), [day(0)]);
+  await tab(0); await button("Erledigt: Filterwechsel, Lüftung").click(); await page.getByText("Auf der Einkaufsliste: Luftfilter").waitFor();
+  const d = new Date(), next = new Date(d.getFullYear(), d.getMonth()+7, 0), due = new Date(d.getFullYear(), d.getMonth()+6, Math.min(d.getDate(), next.getDate())), dueIso = due.getFullYear()+"-"+String(due.getMonth()+1).padStart(2,"0")+"-"+String(due.getDate()).padStart(2,"0");
+  await until(() => live("Wartung: Filterwechsel, Lüftung"), [dueIso]);
+  await tab(5); await chip("Übersicht"); await page.getByRole("heading", { name:"Einkaufsliste" }).waitFor(); await button("Rückgängig").click();
+  await page.locator("main .row", { hasText:"Filterwechsel" }).waitFor(); assert.equal(await page.getByRole("heading", { name:"Einkaufsliste" }).count(), 0);
+
+  // Vorhaben mit Budget, Angebot, Rechnung und Aufgabe
+  await chip("Vorhaben"); await page.click("#fab"); await page.fill("#h_name", "Bad"); await page.fill("#h_budget", "1.000"); await save();
+  await button("+ Angebot").click(); await page.fill("#h_shop", "Installateur Huber"); await page.fill("#h_amount", "1200,50"); await page.check("#h_chosen"); await save();
+  await sheet.getByText("200,50 € über dem Budget").waitFor(); assert.equal(await sheet.getByText("Anrufen").count(), 1);
+  await sheet.locator(".row", { hasText:"beauftragt" }).locator(".main").click(); await button("Rechnung dazu eintragen").click(); await page.fill("#b_amount", "400"); await save(); await sheet.getByText("Noch 600,00 € übrig.").waitFor();
+  await page.fill("#h_task", "Fliesen wählen"); await button("+ Aufgabe").click(); await sheet.locator(".row", { hasText:"Fliesen wählen" }).locator(".check").click(); await sheet.getByText("1 von 1 erledigt").waitFor();
+  if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-vorhaben.png" }); await button("Schließen").click();
+
+  // Zähler: Vergleich mit dem Vorjahr, Tippfehler werden abgewiesen
+  await chip("Zähler"); await page.click("#fab"); await save();
+  const read = async (n, v) => { await page.fill("#h_value", v); await page.fill("#h_date", day(n)); await save(); };
+  await read(-730, "10.000"); await page.click("#readNow"); await read(-365, "14.000"); await page.click("#readNow"); await read(0, "1.760"); await page.getByText("Passt nicht zum Stand").waitFor();
+  await page.fill("#h_value", "17600"); await save(); await sheet.getByText("−10 %").waitFor(); if (SHOTS) await page.screenshot({ path:SHOTS+"/laptop-zaehler.png" });
+  await button("Schließen").click(); await page.locator("main .pill", { hasText:"−10 % zum Vorjahr" }).waitFor();
+
+  await synced(page); const own = JSON.parse(String([...g.files.values()].find(f => f.name.startsWith("lebensordner-daten-")).body));
+  for (const k of ["wartung","firma","vorhaben","angebot","zaehler","stand"]) assert.ok(own.items.some(x => x.kind===k), k); assert.deepEqual(page.errors, []);
+});
