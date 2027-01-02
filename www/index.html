@@ -66,6 +66,7 @@ section{display:flex;flex-direction:column;gap:10px}
 .hrow h1{flex:1;min-width:0;font-size:2.1rem;line-height:1.08;font-weight:var(--w-big);padding-top:4px}
 .hrow h1 span{white-space:nowrap}
 .icon-btn{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;border-radius:50%;margin-right:-10px;padding:0}
+.icon-btn + .icon-btn{margin-left:-8px}
 .icon-btn.back{margin:0 -4px 0 -10px}
 .icon-btn svg{width:24px;height:24px}
 #lead{padding-top:18px}
@@ -346,6 +347,8 @@ span.meter{display:block}
 <script src="haus.js"></script>
 <script src="geld.js"></script>
 <script src="abgleich.js"></script>
+<script src="suche.js"></script>
+<script src="widget.js"></script>
 <script>
 (function(){
 "use strict";
@@ -397,6 +400,7 @@ const ICON = {
   zaehler:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 18a9 9 0 1 1 15 0z"/><path d="M12 14l3.5-4.5M7 13h.01M12 8h.01M17 13h.01"/></svg>',
   telefon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h4l1.5 5L8 9.8a13 13 0 0 0 6.2 6.2l1.8-2.5 5 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>',
   zurueck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  suche:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>'
 };
 
@@ -446,7 +450,7 @@ const Design = {
   bars(area){ // Symbole der Statusleiste: hell auf den kräftigen Köpfen, dunkel auf Gelb
     const sb = P("SystemBars"); if (!sb) return;
     const farbig = this.get()==="farbig", dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const top = !farbig ? "DEFAULT" : area==="notizen" ? "LIGHT" : area==="heute" || area==="mehr" ? (dark ? "LIGHT" : "DARK") : "DARK";
+    const top = !farbig ? "DEFAULT" : area==="notizen" ? "LIGHT" : area==="heute" || area==="mehr" || area==="suche" ? (dark ? "LIGHT" : "DARK") : "DARK";
     const key = top+farbig; if (key===this._k) return; this._k = key;
     Promise.resolve(sb.setStyle({ bar:"StatusBar", style: top })).catch(()=>{});
     Promise.resolve(sb.setStyle({ bar:"NavigationBar", style: farbig ? "DARK" : "DEFAULT" })).catch(()=>{});
@@ -941,11 +945,12 @@ const Sync = {
 
 /* ---------- navigation ---------- */
 const TABS = [["heute","Heute"],["termine","Termine"],["vertraege","Verträge"],["notizen","Notizen"],["finanzen","Finanzen"],["haus","Haus"]];
-const VIEWS = TABS.map(t=>t[0]).concat("mehr"); // "mehr" = Einstellungen, erreichbar über das Zahnrad
+const SIDE = { suche:"Suche", mehr:"Einstellungen" }; // erreichbar über Lupe und Zahnrad im Kopf, mit Zurück-Pfeil
+const VIEWS = TABS.map(t=>t[0]).concat(Object.keys(SIDE));
 let tab = (location.hash||"").slice(1); if (!VIEWS.includes(tab)) tab = "heute";
 let prevTab = "heute";
 let noteFilter = "alle", noteQuery = "", showPast = false, showFar = false;
-function go(t){ if (t==="mehr" && tab!=="mehr") prevTab = tab; tab = t; try { history.replaceState(null,"","#"+t); } catch(e){ location.hash = t; } render(); window.scrollTo(0,0); }
+function go(t){ if (SIDE[t] && !SIDE[tab]) prevTab = tab; tab = t; try { history.replaceState(null,"","#"+t); } catch(e){ location.hash = t; } render(); window.scrollTo(0,0); }
 window.addEventListener("hashchange", () => { const t=location.hash.slice(1); if (VIEWS.includes(t) && t!==tab){ tab=t; render(); } });
 function renderTabs(){
   const box = $("#tabs"); box.textContent = "";
@@ -1017,7 +1022,7 @@ function terminEntry(v, src, open){
   const t = today(), start = parse(v.date), last = Kalender.lastDay(v), running = start < t;
   if (running && (v.time ? Kalender.span(v).end <= Date.now() : last < iso(t))) return null;
   const till = v.dur > 1440 ? "bis "+WD[parse(last).getDay()]+", "+fmt(parse(last)) : v.time ? (src.endTime ? "bis "+src.endTime+" Uhr" : null) : "ganztägig";
-  return { area:"termine", color:src.color, src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, title:src.title||"Termin", meta:[till, src.location, itemName(src.item)].filter(Boolean).join(", "), open };
+  return { area:"termine", color:src.color, src, d: running ? t : start, first:v.date, last, time: running ? "" : v.time, end: v.time ? Kalender.span(v).end : +addDays(parse(last),1), title:src.title||"Termin", meta:[till, src.location, itemName(src.item)].filter(Boolean).join(", "), open };
 }
 // Einheitliche Einträge für Zeitleiste und „Das Wichtigste“: Bereich, Tag, Uhrzeit, Titel, Zusatz
 function planEntries(){
@@ -1191,6 +1196,110 @@ function renderNoteList(){
   if (open.length) box.append(h("div",{class:"list"}, open.map(n=>noteRow(n))));
   if (done.length) box.append(h("section",null, h("span",{class:"label"},"Erledigt"), h("div",{class:"list"}, done.slice(0,30).map(n=>noteRow(n)))));
 }
+/* ---------- Suche über alle Bereiche (Vergleich in suche.js) ---------- */
+// Einen Eintrag so öffnen, wie ihn sein Bereich öffnet
+function openItem(x){
+  const show = { gegenstand:showGegenstand, teil:showTeil, wartung:showWartung, firma:showFirma, vorhaben:showVorhaben, zaehler:showZaehler }[x.kind];
+  if (show) show(x.id); else if (x.kind==="buchung") openBooking(x); else if (x.kind==="angebot") openAngebot(x, x.project);
+  else if (x.kind==="termin") openForm("termin", x, null, { day:dayOf(x) }); else openForm(x.kind, x);
+}
+function searchEntries(){
+  const out = [], { money, day } = Suche, line = (...a) => a.filter(Boolean).join(", "), on = s => s ? fmt(parse(s)) : "";
+  const add = (area, icon, x, title, meta, notes, words, at) => out.push({ area, icon, x, title:title||"(ohne Titel)", meta, notes, at, open:()=>openItem(x),
+    words:words.concat((x.docs||[]).map(d=>d.name), itemName(x.item), itemName(x.firm), itemName(x.project), at ? day(at) : "") });
+  Store.all().forEach(x => {
+    const k = x.kind;
+    if (k==="termin") { const d = dayOf(x), at = parse(d); add("termine","termine", x, x.title||"Termin", line(at && WD[at.getDay()], on(d), x.time && x.time+" Uhr", x.location, Wdh.label(x.every)), [x.note], ["Termin"], d); }
+    else if (k==="vertrag") { const p = priceNow(x), i = contractInfo(x); add("vertraege","vertraege", x, x.name, line(x.provider, x.category, p.cost ? eur(p.cost)+(INTERVAL[p.interval]||INTERVAL.monatlich).short : "", x.cancelled && "gekündigt"), [x.note], ["Vertrag", money(p.cost), i.end ? day(iso(i.end)) : ""], i.deadline && !i.anytime ? iso(i.deadline) : ""); }
+    else if (k==="notiz") add("notizen","notizen", x, x.title || (x.body||"").split("\n")[0].slice(0,60), line(TYPE_LABEL[x.type], isTaskNote(x) && on(x.due), x.done && "erledigt", x.tags), [x.body], [], isTaskNote(x) ? x.due||"" : "");
+    else if (k==="buchung") add("finanzen","finanzen", x, x.note||x.category||"Buchung", line((x.repeat||"keine")!=="keine" ? "seit "+on(x.date) : on(x.date), (x.type==="ausgabe" ? "−" : "")+eur(Number(x.amount)), x.shop, x.type==="umbuchung" ? accName(x.account)+" auf "+accName(x.to) : accName(x.account), x.repeat && x.repeat!=="keine" && (REPEAT[x.repeat]||[])[0]), [], [{ ausgabe:"Ausgabe", einnahme:"Einnahme", umbuchung:"Umbuchung" }[x.type], x.category, x.haus, money(x.amount)], x.date);
+    else if (k==="gegenstand") add("haus","haus", x, x.name, line(x.room, x.category, x.brand, x.model), [x.note], ["Gegenstand", x.serial, x.shop, money(x.price), day(x.warranty)], x.bought||"");
+    else if (k==="teil") add("haus","haus", x, x.name, line("Ersatzteil", x.category, x.place, "Vorrat "+(Number(x.stock)||0)), [x.note], [x.number, x.shop, money(x.price)], "");
+    else if (k==="wartung") add("haus","wartung", x, careName(x), line("Wartung", x.paused ? "pausiert" : on(x.due)), [x.note], [], x.due||"");
+    else if (k==="vorhaben") add("haus","vorhaben", x, x.name, line("Vorhaben", Haus.STATUS[x.status], x.room), [x.note], [money(x.budget)], x.start||"");
+    else if (k==="angebot") add("haus","vorhaben", x, [x.shop, x.name].filter(Boolean).join(": "), line("Angebot", itemName(x.project), x.amount ? eur(Number(x.amount)) : ""), [x.note], [money(x.amount)], x.date||"");
+    else if (k==="zaehler") add("haus","zaehler", x, x.name, line("Zähler", x.number, x.place), [x.note], [], "");
+    else if (k==="firma") add("haus","telefon", x, x.name, line(x.trade, x.contact, x.phone), [x.note], ["Handwerker", x.email, x.address, x.web, (x.phone||"").replace(/\D/g,"")], "");
+  });
+  // Serien aus Google kommen für jeden Tag einzeln; ein Treffer je Serie genügt
+  const seen = new Set();
+  Cal.events.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(g => { const key = g.recurring ? g.series : g.key; if (seen.has(key)) return; seen.add(key);
+    const x = Kalender.applyTermin({ kind:"termin", endTime:"-", title:g.title, location:g.location, note:g.note, color:Cal.colorOf(g) }, g, ["date"]), d = parse(g.date);
+    out.push({ area:"termine", icon:"termine", title:g.title||"Termin", meta:line(WD[d.getDay()], fmt(d), g.time && g.time+" Uhr", g.location, "Google"), notes:[g.note], words:["Termin", day(g.date)], at:g.date, open:()=>openGoogle(g, x) }); });
+  return out;
+}
+let searchAll = ""; // Bereich, von dem alle Treffer gezeigt werden
+// Das Feld bleibt dasselbe Element, damit der Cursor beim Neuzeichnen stehen bleibt
+const searchInput = h("input",{type:"search", id:"globalSearch", placeholder:"Wonach suchst du?", "aria-label":"Alles durchsuchen", enterkeyhint:"search", autocomplete:"off"}), searchBox = h("div",{style:"display:flex;flex-direction:column;gap:18px", id:"searchHits"});
+searchInput.addEventListener("input", ()=>{ searchAll = ""; drawSearch(); });
+searchInput.addEventListener("keydown", e=>{ if (e.key==="Enter") { e.preventDefault(); searchInput.blur(); } });
+function openSearch(){ go("suche"); searchInput.focus(); searchInput.select(); }
+function drawSearch(){
+  const q = searchInput.value.trim();
+  if (!q) { searchBox.replaceChildren(h("p",{class:"sub", style:"margin:0"}, "Sucht in Terminen, Verträgen, Notizen, Finanzen und Haus. Du kannst auch einen Betrag wie 89,40 oder einen Monat eingeben.")); return; }
+  const hits = Suche.find(searchEntries(), q, iso(today()));
+  if (!hits.length) { searchBox.replaceChildren(h("div",{class:"empty", role:"status"}, h("b",null,"Nichts gefunden."), "Versuche es mit einem kürzeren Wort oder nur einem Teil davon.")); return; }
+  searchBox.replaceChildren(h("p",{class:"sub", style:"margin:0", role:"status"}, hits.length===1 ? "1 Treffer" : hits.length+" Treffer"), ...TABS.map(([area,label]) => {
+    const l = hits.filter(x=>x.entry.area===area), all = searchAll===area || l.length<=6; if (!l.length) return null;
+    return h("section",{class:"a-"+area}, h("div",{class:"sec-h"}, h("h2",null,label), h("span",{class:"sub"}, l.length)),
+      h("div",{class:"list"}, (all ? l : l.slice(0,5)).map(({entry:e, note}) => h("button",{class:"row"+(e.x ? colorCls(e.x.color) : ""), type:"button", onclick:e.open}, h("span",{class:"ico", html:ICON[e.icon]}),
+        h("div",{class:"main"}, h("span",{class:"t"}, e.title), h("span",{class:"m"}, e.meta), note ? h("span",{class:"m"}, "„"+note+"“") : null)))),
+      all ? null : h("button",{class:"btn ghost sm", type:"button", onclick:()=>{ searchAll = area; drawSearch(); }}, "Alle "+l.length+" zeigen"));
+  }).filter(Boolean));
+}
+function vSuche(){ drawSearch(); return { body:[searchInput, searchBox] }; }
+
+/* ---------- App-Sperre (AppLock.java hält die Oberfläche verdeckt, bis entsperrt ist) ---------- */
+const Lock = {
+  st: null,
+  async load(){ const b = P("AppLock"); if (b) try { this.st = await b.status(); } catch(e){ console.error(e); } },
+  async toggle(on){
+    const r = await P("AppLock").setEnabled({ enabled:on }); this.st = r;
+    if (r.message) toast(r.message); else if (r.enabled===on) toast(on ? "App-Sperre eingeschaltet" : "App-Sperre ausgeschaltet");
+    render();
+  },
+  card(){
+    if (!this.st) return null;
+    const c = h("input",{type:"checkbox", id:"lockToggle"}); c.checked = this.st.enabled; c.addEventListener("change", ()=>{ const on = c.checked; c.checked = this.st.enabled; this.toggle(on); });
+    const s = h("select",{id:"lockAfter"}, [["0","sofort"],["1","nach 1 Minute"],["5","nach 5 Minuten"],["15","nach 15 Minuten"]].map(([k,l])=>h("option",{value:k},l))); s.value = String(this.st.minutes);
+    s.addEventListener("change", async ()=>{ this.st = await P("AppLock").setMinutes({ minutes:Number(s.value) }); });
+    return h("div",{class:"card", id:"lockCard"}, h("h2",null,"App-Sperre"), h("label",{class:"toggle"}, c, "Nur mit Fingerabdruck öffnen"),
+      this.st.enabled ? field("Sperren, wenn du die App verlässt", s) : null,
+      h("p",{class:"sub"}, "Statt des Fingerabdrucks gehen auch Gesicht, PIN oder Muster deines Handys. In der Übersicht der offenen Apps ist der Inhalt dann verdeckt."),
+      this.st.available ? null : h("p",{class:"sub"}, "Richte dafür zuerst in den Android-Einstellungen eine Bildschirmsperre ein."));
+  }
+};
+
+/* ---------- Widget am Startbildschirm (Auswahl in widget.js, Anzeige in AgendaWidget.java) ---------- */
+const Widget = {
+  hide: lsGet("lebensordner.widgetHide")==="on", ready:false, canPin:false, sent:null, _t:null,
+  async load(){
+    const b = P("HomeWidget"); if (!b) return;
+    try { this.canPin = (await b.status()).canPin; } catch(e){ console.error(e); return; }
+    this.ready = Store.ok; this.soon(0); b.addListener("open", o => this.open(o));
+  },
+  soon(ms=400){ if (!this.ready) return; clearTimeout(this._t); this._t = setTimeout(() => this.send(), ms); },
+  async send(){
+    if (Cal.cfg.on && !Cal.last && !Cal.error) return; // sonst verschwänden die Google-Termine beim Öffnen kurz; nach dem Abgleich wird ohnehin neu gezeichnet
+    const items = JSON.stringify(Startseite.list(planEntries(), { iso, today:today(), hide:this.hide })); if (items===this.sent) return;
+    this.sent = items; try { await P("HomeWidget").set({ items }); } catch(e){ this.sent = null; console.error(e); }
+  },
+  open({ what, id, tab:t }){
+    if (document.querySelector(".scrim form")) { toast("Speichere oder schließe zuerst den offenen Eintrag."); return; }
+    closeSheet();
+    if (what==="notiz") { go("notizen"); openForm("notiz"); } else if (what==="ausgabe") { go("finanzen"); openBooking(); }
+    else { const x = id && Store.items.get(id); if (TABS.some(y=>y[0]===t)) go(t); if (x) openItem(x); else if (id) toast("Diesen Eintrag gibt es nicht mehr."); }
+  },
+  card(){
+    if (!this.ready) return null;
+    const c = h("input",{type:"checkbox", id:"widgetHide"}); c.checked = this.hide; c.addEventListener("change", ()=>{ this.hide = c.checked; lsSet("lebensordner.widgetHide", c.checked ? "on" : "off"); this.soon(0); });
+    return h("div",{class:"card", id:"widgetCard"}, h("h2",null,"Widget am Startbildschirm"),
+      h("p",{class:"sub"}, "Zeigt deine nächsten Termine, Aufgaben, Wartungen und Kündigungsfristen, mit Knöpfen für eine schnelle Notiz oder Ausgabe. Beträge stehen dort nie."),
+      h("label",{class:"toggle"}, c, "Titel verbergen"), h("p",{class:"sub"}, "Dann steht nur „Termin“ oder „Aufgabe“ mit Tag und Uhrzeit dort. Das Widget ist auch bei eingeschalteter App-Sperre sichtbar."),
+      this.canPin ? h("div",{class:"btns"}, h("button",{class:"btn ghost sm", type:"button", onclick:()=>P("HomeWidget").pin()}, "Widget hinzufügen")) : h("p",{class:"sub"}, "Halte eine freie Stelle am Startbildschirm gedrückt und wähle „Widgets“."));
+  }
+};
+
 const DESIGN_PREVIEW = {
   ruhig:'<svg viewBox="0 0 120 136" fill="none" aria-hidden="true"><path fill="#fff" d="M0 0h120v136H0z"/><path stroke="#22282c" stroke-width="3" stroke-linecap="round" d="M12 14h46"/><path stroke="#dde1e3" d="M12 24h96M12 48h96"/><circle cx="20" cy="36" r="7" fill="#f2eaf2"/><circle cx="20" cy="36" r="3" fill="#87408a"/><path stroke="#22282c" stroke-width="3" stroke-linecap="round" d="M34 36h52"/><path stroke="#dde1e3" d="M20 60v42"/><circle cx="20" cy="62" r="6" fill="#e8eef7"/><circle cx="20" cy="62" r="2.5" fill="#2f62b5"/><path stroke="#60696f" stroke-width="2.5" stroke-linecap="round" d="M34 62h44"/><circle cx="20" cy="80" r="6" fill="#f3ede3"/><circle cx="20" cy="80" r="2.5" fill="#8f5a00"/><path stroke="#60696f" stroke-width="2.5" stroke-linecap="round" d="M34 80h58"/><circle cx="20" cy="98" r="6" fill="#e5f1ef"/><circle cx="20" cy="98" r="2.5" fill="#0d7266"/><path stroke="#60696f" stroke-width="2.5" stroke-linecap="round" d="M34 98h36"/><path stroke="#dde1e3" d="M0 112h120"/><circle cx="12" cy="124" r="4" fill="#22282c"/><circle cx="36" cy="124" r="4" fill="#c3cace"/><circle cx="60" cy="124" r="4" fill="#c3cace"/><circle cx="84" cy="124" r="4" fill="#c3cace"/><circle cx="108" cy="124" r="4" fill="#c3cace"/></svg>',
   farbig:'<svg viewBox="0 0 120 136" fill="none" aria-hidden="true"><path fill="#fff" d="M0 0h120v136H0z"/><path fill="#b21c76" d="M0 0h120v38a10 10 0 0 1-10 10H10A10 10 0 0 1 0 38z"/><path stroke="#fff" stroke-width="5" stroke-linecap="round" d="M12 18h50M12 28h34"/><circle cx="96" cy="24" r="11" fill="#fff"/><rect x="8" y="55" width="104" height="14" rx="6" fill="#e3eafd"/><circle cx="19" cy="62" r="4.5" fill="#2859f0"/><path stroke="#1f1a29" stroke-width="3" stroke-linecap="round" d="M30 62h44"/><rect x="8" y="73" width="104" height="14" rx="6" fill="#fff6e1"/><circle cx="19" cy="80" r="4.5" fill="#ffb81c"/><path stroke="#1f1a29" stroke-width="3" stroke-linecap="round" d="M30 80h56"/><rect x="8" y="91" width="104" height="14" rx="6" fill="#dfeeec"/><circle cx="19" cy="98" r="4.5" fill="#007a69"/><path stroke="#1f1a29" stroke-width="3" stroke-linecap="round" d="M30 98h36"/><path fill="#1f1a29" d="M0 107h24v30h-24z"/><path fill="#2859f0" d="M24 112h24v30h-24z"/><path fill="#b21c76" d="M48 112h24v30h-24z"/><path fill="#ffb81c" d="M72 112h24v30h-24z"/><path fill="#007a69" d="M96 112h24v30h-24z"/></svg>'
@@ -1228,6 +1337,7 @@ function vMehr(){
     h("label",{class:"toggle"}, nb, "Benachrichtigungen einschalten"),
     h("p",{class:"sub"},"Du wirst erinnert vor Terminen (Vorlauf pro Termin einstellbar), wenn Aufgaben und Erinnerungen fällig sind (ohne Uhrzeit um 9 Uhr) und 14, 3 und 1 Tag vor jeder Kündigungsfrist. Das funktioniert auch offline."),
     isNative ? h("div",{class:"btns"}, h("button",{class:"btn ghost sm", onclick:async ()=>{ const ln=P("LocalNotifications"); if(!(await Notify.ensurePermission(true))) { toast("Bitte Benachrichtigungen in den Einstellungen erlauben."); return; } await ln.schedule({notifications:[{id:999, title:"Lebensordner", body:"So sehen deine Erinnerungen aus.", schedule:{at:new Date(Date.now()+5000)}, smallIcon:"ic_stat_icon"}]}); toast("Test-Benachrichtigung kommt in 5 Sekunden"); }}, "Test-Benachrichtigung")) : null));
+  out.push(Lock.card(), Widget.card());
   out.push(h("div",{class:"card"},
     h("h2",null,"App-Version"),
     h("p",{class:"sub"}, "Installiert: "+(Update.current||"…") + (Update.latest ? " · Neueste: "+Update.latest.replace(/^v/,"") : "") + (Update.error ? " · "+Update.error : "")),
@@ -1470,7 +1580,7 @@ function chooseNew(){
 $("#fab").addEventListener("click", ()=>{
   if (tab==="termine") openForm("termin"); else if (tab==="vertraege") openForm("vertrag"); else if (tab==="notizen") openForm("notiz"); else if (tab==="finanzen" || (tab==="haus" && hausTab==="kosten")) openBooking(); else if (tab==="haus") openHausNew(); else chooseNew();
 });
-document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); });
+document.addEventListener("keydown", e=>{ if (e.key==="Escape") closeSheet(); else if (!isNative && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[fk]$/i.test(e.key) && !document.querySelector(".scrim")) { e.preventDefault(); openSearch(); } });
 
 /* ---------- backup ---------- */
 async function backupPayload(){
@@ -2458,20 +2568,22 @@ function vHausBereich(){
 function render(){
   renderTabs();
   const keepFocus = document.activeElement && document.activeElement.id;
-  const { lead, area, color, body } = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, finanzen:vFinanzen, haus:vHausBereich, mehr:vMehr }[tab]();
-  const title = tab==="heute" ? [new Date().toLocaleDateString("de-DE",{weekday:"long"})+", ", h("span",null, new Date().toLocaleDateString("de-DE",{day:"numeric", month:"long"}))] : tab==="mehr" ? "Einstellungen" : TABS.find(t=>t[0]===tab)[1];
+  const { lead, area, color, body } = { heute:vHeute, termine:vTermine, vertraege:vVertraege, notizen:vNotizen, finanzen:vFinanzen, haus:vHausBereich, suche:vSuche, mehr:vMehr }[tab]();
+  const title = tab==="heute" ? [new Date().toLocaleDateString("de-DE",{weekday:"long"})+", ", h("span",null, new Date().toLocaleDateString("de-DE",{day:"numeric", month:"long"}))] : SIDE[tab] ? SIDE[tab] : TABS.find(t=>t[0]===tab)[1];
   document.body.className = "a-"+tab; $("#head").className = "top a-"+(area||tab)+colorCls(color)+(tab==="heute" ? " home" : ""); $("#bar").className = "a-"+(area||tab)+colorCls(color);
   Design.bars(color==="gelb" ? "notizen" : area||tab); // beide Köpfe sind gelb
   $("#hrow").replaceChildren(...[
-    tab==="mehr" ? h("button",{class:"icon-btn back", type:"button", id:"backBtn", "aria-label":"Zurück", html:ICON.zurueck, onclick:()=>go(prevTab)}) : null,
+    SIDE[tab] ? h("button",{class:"icon-btn back", type:"button", id:"backBtn", "aria-label":"Zurück", html:ICON.zurueck, onclick:()=>go(prevTab)}) : null,
     h("h1",null, title),
-    tab==="mehr" ? null : h("button",{class:"icon-btn", type:"button", id:"gearBtn", "aria-label":"Einstellungen", html:ICON.mehr, onclick:()=>go("mehr")})].filter(Boolean));
+    SIDE[tab] ? null : h("button",{class:"icon-btn", type:"button", id:"searchBtn", "aria-label":"Suchen", html:ICON.suche, onclick:openSearch}),
+    SIDE[tab] ? null : h("button",{class:"icon-btn", type:"button", id:"gearBtn", "aria-label":"Einstellungen", html:ICON.mehr, onclick:()=>go("mehr")})].filter(Boolean));
   const chipScroll = $("#lead .chips") ? $("#lead .chips").scrollLeft : 0;
   $("#lead").replaceChildren(...(lead ? [lead] : []));
   if ($("#lead .chips")) $("#lead .chips").scrollLeft = chipScroll;
   $("#view").replaceChildren(...body);
-  $("#fab").hidden = tab === "mehr";
+  $("#fab").hidden = !!SIDE[tab];
   if (keepFocus) { const el = document.getElementById(keepFocus); if (el && el.focus && !el.closest(".scrim")) el.focus({ preventScroll:true }); }
+  Widget.soon();
 }
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 // „Jetzt“ in der Zeitleiste und der Tageswechsel bleiben aktuell, solange „Heute“ offen ist
@@ -2479,13 +2591,13 @@ setInterval(() => { if (tab==="heute" && !document.hidden && !document.querySele
 // Erst den Stand des anderen Geräts holen, dann den Kalender: sonst gälten dort geänderte Termine hier noch als alt
 async function refresh(){ await Promise.race([Sync.sync(), new Promise(ok => setTimeout(ok, 8000))]); Cal.sync(); }
 (async () => {
-  await Store.load(); await Sync.load(); await Cal.load();
+  await Store.load(); await Sync.load(); await Cal.load(); await Lock.load();
   render();
   const app = P("App");
   if (app) {
     app.addListener("backButton", () => {
       if (document.querySelector(".scrim")) closeSheet();
-      else if (tab === "mehr") go(prevTab);
+      else if (SIDE[tab]) go(prevTab);
       else if (tab !== "heute") go("heute");
       else app.exitApp();
     });
@@ -2497,6 +2609,7 @@ async function refresh(){ await Promise.race([Sync.sync(), new Promise(ok => set
     if (Notify.enabled && !lsGet("lebensordner.askedNotify")) { lsSet("lebensordner.askedNotify","1"); await Notify.ensurePermission(true); }
     Notify.schedule();
   }
+  Widget.load();
   const dc = Cal.bridge();
   if (dc && dc.addListener) dc.addListener("calendarChanged", () => Cal.soon());
   refresh();
