@@ -99,6 +99,10 @@ class AppLock {
         return locked;
     }
 
+    boolean asking() {
+        return waiting != null;
+    }
+
     boolean available() {
         return BiometricManager.from(activity).canAuthenticate(METHODS) == BiometricManager.BIOMETRIC_SUCCESS;
     }

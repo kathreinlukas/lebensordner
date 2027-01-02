@@ -49,6 +49,12 @@ public class AppLockTest {
         return out.get();
     }
 
+    private static boolean asking(ActivityScenario<MainActivity> app) {
+        AtomicBoolean out = new AtomicBoolean();
+        app.onActivity(a -> out.set(a.lock.asking()));
+        return out.get();
+    }
+
     private static void enterPin(ActivityScenario<MainActivity> app) throws Exception {
         assertTrue("entsperrt nach PIN", Shell.until(60, () -> {
             if (!locked(app)) return true;
@@ -66,11 +72,18 @@ public class AppLockTest {
             Thread.sleep(3000);
             assertTrue("ohne PIN bleibt es gesperrt", locked(app));
             // Abgebrochen: nicht sofort neu fragen, erst beim Antippen des Knopfs
-            Shell.run("input keyevent 4");
-            Thread.sleep(2500);
+            assertTrue("Abfrage geschlossen", Shell.until(15, () -> { // das erste Zurück schließt nur die Tastatur
+                if (!asking(app)) return true;
+                Shell.run("input keyevent 4");
+                Thread.sleep(1500);
+                return !asking(app);
+            }));
+            Thread.sleep(1500);
+            assertFalse("fragt nicht von selbst neu", asking(app));
             Shell.run("screencap -p /sdcard/sperre.png");
             assertTrue("nach Abbruch gesperrt", locked(app));
             app.onActivity(a -> a.findViewById(R.id.lock_button).performClick());
+            assertTrue("fragt nach dem Antippen", asking(app));
             Thread.sleep(2500);
             enterPin(app);
 
