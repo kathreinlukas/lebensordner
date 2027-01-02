@@ -64,8 +64,14 @@ public class AppLockTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             assertTrue("beim Start gesperrt", locked(app));
             Thread.sleep(3000);
-            Shell.run("screencap -p /sdcard/sperre.png");
             assertTrue("ohne PIN bleibt es gesperrt", locked(app));
+            // Abgebrochen: nicht sofort neu fragen, erst beim Antippen des Knopfs
+            Shell.run("input keyevent 4");
+            Thread.sleep(2500);
+            Shell.run("screencap -p /sdcard/sperre.png");
+            assertTrue("nach Abbruch gesperrt", locked(app));
+            app.onActivity(a -> a.findViewById(R.id.lock_button).performClick());
+            Thread.sleep(2500);
             enterPin(app);
 
             Shell.run("input keyevent 3");
