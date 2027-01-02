@@ -132,8 +132,8 @@ test("Google Kalender und Ersatzteile am Laptop", async t => {
   assert.deepEqual(g.titles(), ["Erinnerung: Luftfilter G4: wechseln", "Kaffee mit Eva", "Luftfilter G4", "Rauchfangkehrer"]);
   // Verschieben in Google kommt zurück, und die Kennung liegt für das Handy in Drive
   const e = [...g.events.values()].find(x => x.summary==="Luftfilter G4"); g.put(e.id, { summary:"Luftfilter G4 tauschen" });
-  await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click(); await page.waitForTimeout(500);
-  await page.locator("nav.tabs button").nth(1).click(); assert.equal(await page.locator("main").getByText("Luftfilter G4 tauschen").count(), 1);
+  await settings(page); await page.locator("#calCard").getByRole("button", { name:"Jetzt abgleichen" }).click();
+  await page.locator("nav.tabs button").nth(1).click(); await page.locator("main").getByText("Luftfilter G4 tauschen").first().waitFor(); assert.equal(await page.locator("main").getByText("Luftfilter G4 tauschen").count(), 1);
   await synced(page); const own = JSON.parse(String([...g.files.values()].find(f => f.name.startsWith("lebensordner-daten-")).body));
   assert.ok(own.items.some(x => x.kind==="gcal" && x.gid===e.id)); assert.deepEqual(page.errors, []);
 });

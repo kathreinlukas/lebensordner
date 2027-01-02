@@ -20,10 +20,14 @@ Persönliche App für Android und Windows für Termine, Verträge mit Kündigung
 - `www/haus.js` – Rechenlogik für Hauskosten, Ersatzteile, Wartung, Zählerstände und Vorhaben. Eintragsarten: `gegenstand`, `teil`, `wartung`, `firma`, `vorhaben` mit `angebot`, `zaehler` mit `stand`.
 - `www/kalender.js` – Logik des Kalenderabgleichs ohne Oberfläche (Tests: `npm test`). Verknüpfungen und Einstellungen liegen unter `lebensordner.gcal.v1`, getrennt von den Einträgen.
 - `www/abgleich.js` – Logik des Abgleichs und Zugriff auf Drive ohne Oberfläche (Tests: `npm test`). Zustand unter `lebensordner.sync.v1`. Einträge nur über `Store.put` und `Store.remove` ändern, sonst fehlen Zeitstempel und Löschvermerk.
+- `www/suche.js` – Vergleich und Reihenfolge der Suche über alle Bereiche (Tests: `npm test`). Welche Angaben durchsucht werden, steht in `searchEntries()` in `index.html`.
+- `www/widget.js` – wählt aus, was im Widget am Startbildschirm steht (Tests: `npm test`).
 - `laptop/` – Windows-App (Electron) um dieselbe Oberfläche. `preload.js` stellt die Schnittstellen bereit, die auf dem Handy von Capacitor kommen, `drive-zugang.js` meldet bei Google an. Start: `cd laptop && npm install && npm start`, Tests: `npm test`. Die Zugangsdatei von Google (`client_secret….json`) gehört nie ins Repository, man wählt sie in der App aus.
 - `android/` – Capacitor-Android-Projekt
   - `DriveAuthPlugin.java` – Anmeldung bei Google für den Abgleich. Google erkennt die App an Paketname und Signatur.
-  - `CalendarPlugin.java`, `CalendarStore.java` – Zugriff auf den Kalender. `.github/workflows/kalender-test.yml` prüft ihn in einem Android-Emulator.
+  - `CalendarPlugin.java`, `CalendarStore.java` – Zugriff auf den Kalender. `.github/workflows/kalender-test.yml` prüft ihn in einem Android-Emulator, ebenso App-Sperre und Widget.
+  - `AppLock.java`, `AppLockPlugin.java` – App-Sperre. Verdeckt die Oberfläche mit einem eigenen Bild, bis Android die Entsperrung bestätigt.
+  - `AgendaWidget.java`, `AgendaService.java`, `WidgetPlugin.java` – Widget. Die Oberfläche legt die Einträge ab, das Widget zeigt sie ohne die App an und wirft Vergangenes selbst hinaus.
 - `.github/workflows/release.yml` – baut bei jedem Tag `vX.Y.Z` eine signierte APK und die Installationsdatei für Windows (nicht signiert) und hängt beide an ein GitHub-Release
 
 ## Neue Version veröffentlichen

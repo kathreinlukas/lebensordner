@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farben von Widget und App-Sperre, wie im Design „Ruhig“ in www/index.html -->
+<resources>
+    <color name="w_bg">#131517</color>
+    <color name="w_fg">#E9ECEE</color>
+    <color name="w_muted">#9BA4AA</color>
+    <color name="w_sunk">#22272A</color>
+    <color name="w_crit">#F28B7F</color>
+    <color name="w_blau">#8DB4F5</color>
+    <color name="w_vertraege">#D99BDC</color>
+    <color name="w_notizen">#E6B25C</color>
+    <color name="w_haus">#F0A27C</color>
+    <color name="w_tuerkis">#5FCBD8</color>
+    <color name="w_gruen">#7ACB80</color>
+    <color name="w_gelb">#F2CF4A</color>
+    <color name="w_orange">#FFA066</color>
+    <color name="w_rot">#FF8F85</color>
+    <color name="w_pink">#FF94C4</color>
+    <color name="w_violett">#BDA2F7</color>
+    <color name="w_grau">#B4BCC2</color>
+</resources>

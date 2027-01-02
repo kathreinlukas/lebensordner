@@ -4,4 +4,19 @@
     <string name="title_activity_main">Lebensordner</string>
     <string name="package_name">de.lebensordner.app</string>
     <string name="custom_url_scheme">de.lebensordner.app</string>
+    <string name="widget_name">Nächste Termine</string>
+    <string name="widget_description">Termine, Aufgaben und Kündigungsfristen, mit Knöpfen für eine schnelle Notiz oder Ausgabe</string>
+    <string name="widget_empty">Nichts geplant.</string>
+    <string name="widget_note">+ Notiz</string>
+    <string name="widget_expense">+ Ausgabe</string>
+    <string name="widget_example_termin">Zahnarzt</string>
+    <string name="widget_example_aufgabe">Reifen wechseln</string>
+    <string name="widget_example_frist">Handyvertrag</string>
+    <string name="lock_locked">Lebensordner ist gesperrt</string>
+    <string name="lock_button">Entsperren</string>
+    <string name="lock_open">Lebensordner öffnen</string>
+    <string name="lock_turn_on">App-Sperre einschalten</string>
+    <string name="lock_turn_off">App-Sperre ausschalten</string>
+    <string name="lock_no_screen_lock">Richte zuerst in den Android-Einstellungen eine Bildschirmsperre ein.</string>
+    <string name="lock_settings">Einstellungen öffnen</string>
 </resources>
